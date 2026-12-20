@@ -7,30 +7,34 @@ permissions:
   contents: read
 jobs:
   linux:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
+        arch: [x86_64, aarch64]
+        target: [trixie, noble, resolute, el9, el10]
         include:
+          - {arch: x86_64, runner: ubuntu-24.04}
+          - {arch: aarch64, runner: ubuntu-24.04-arm}
           - {image: 'debian:13', target: trixie}
           - {image: 'ubuntu:24.04', target: noble}
           - {image: 'ubuntu:26.04', target: resolute}
           - {image: 'almalinux:9', target: el9}
           - {image: 'almalinux:10', target: el10}
     steps:
-      - uses: actions/checkout@v4
-      - run: docker run --rm -v "$PWD:/src" -w /src ${{ matrix.image }} bash packaging/linux.sh ${{ matrix.target }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: docker run --rm -v "$PWD:/src" -w /src ${{ matrix.image }} bash packaging/linux.sh ${{ matrix.target }} ${{ matrix.arch }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ${{ matrix.target }}
+          name: ${{ matrix.target }}-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: ./packaging/windows.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: win64
           path: dist/*.zip

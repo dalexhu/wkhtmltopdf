@@ -6,31 +6,37 @@ out=$PWD/dist
 mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp LICENSE "$tmp/"
+cp LICENSE packaging/upstream.sha256 "$tmp/"
 cd "$tmp"
+arch=$(uname -m)
+case "$arch" in
+  x86_64) deb_arch=amd64; machine=62 ;;
+  aarch64) deb_arch=arm64; machine=183 ;;
+  *) echo "Unsupported architecture: $arch" >&2; exit 2 ;;
+esac
+if [[ -n ${2:-} && $2 != "$arch" ]]; then
+  echo "Expected $2, found $arch" >&2
+  exit 2
+fi
 case $target in
-  trixie)
-    input=wkhtmltox_0.12.6.1-3.bookworm_amd64.deb
-    hash=98ba0d157b50d36f23bd0dedf4c0aa28c7b0c50fcdcdc54aa5b6bbba81a3941d ;;
-  noble|resolute)
-    input=wkhtmltox_0.12.6.1-3.jammy_amd64.deb
-    hash=4f723b2691ad8638a9df960e0421d346d7315083e3583a334f33362280ddba15 ;;
-  el9|el10)
-    input=wkhtmltox-0.12.6.1-3.almalinux9.x86_64.rpm
-    hash=357a587c82f1c8a5faf78cebb0a387f780ca51db81d9d8350af27e0bc603524b ;;
+  trixie) input=wkhtmltox_0.12.6.1-3.bookworm_${deb_arch}.deb ;;
+  noble|resolute) input=wkhtmltox_0.12.6.1-3.jammy_${deb_arch}.deb ;;
+  el9|el10) input=wkhtmltox-0.12.6.1-3.almalinux9.$arch.rpm ;;
   *) exit 2 ;;
 esac
+
 fetch() {
   curl --retry 3 -fsSL "https://github.com/wkhtmltopdf/packaging/releases/download/0.12.6.1-3/$input" -o "$input"
-  echo "$hash  $input" | sha256sum -c -
+  awk -v name="$input" '$2 == name' upstream.sha256 | sha256sum -c -
 }
 if [[ $input == *.deb ]]; then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
   apt-get install -y -qq --no-install-recommends ca-certificates curl
   fetch
+  [[ $(dpkg-deb -f "$input" Architecture) == "$deb_arch" ]]
   dpkg-deb -R "$input" pkg
-  sed -i -e "s/^Version:.*/Version: 1:0.12.6.1-4.$target/" \
+  sed -i -e "s/^Version:.*/Version: 1:0.12.6.1-5.$target/" \
     -e 's/libpng16-16,/libpng16-16t64,/' -e 's/libssl3,/libssl3t64,/' \
     -e 's/xfonts-75dpi, xfonts-base/fonts-dejavu-core/' \
     -e 's/^Vendor:.*/Vendor: dalexhu/' \
@@ -38,18 +44,19 @@ if [[ $input == *.deb ]]; then
     -e 's|^Homepage:.*|Homepage: https://github.com/dalexhu/wkhtmltopdf|' pkg/DEBIAN/control
   install -Dm644 LICENSE pkg/usr/share/doc/wkhtmltox/copyright
   (cd pkg && find usr -type f -exec md5sum {} + > DEBIAN/md5sums)
-  file=wkhtmltox_0.12.6.1-4.${target}_amd64.deb
+  file=wkhtmltox_0.12.6.1-5.${target}_${deb_arch}.deb
   dpkg-deb -Zxz -z4 --build pkg "$file"
   apt-get install -y --no-install-recommends "./$file"
 else
   dnf -qy install rpm-build cpio
   fetch
+  [[ $(rpm -qp --qf '%{ARCH}' "$input") == "$arch" ]]
   mkdir payload
   rpm2cpio "$input" | (cd payload && cpio -idm './usr/local/*')
   cat > wk.spec <<SPEC
 Name: wkhtmltox
 Version: 0.12.6.1
-Release: 4.$target
+Release: 5.$target
 Epoch: $(rpm -qp --qf '%{EPOCHNUM}' "$input")
 Summary: HTML to PDF and image tools with patched Qt
 License: LGPL-3.0-only
@@ -75,11 +82,17 @@ echo /usr/local/lib > %{buildroot}/etc/ld.so.conf.d/wkhtmltox.conf
 /etc/ld.so.conf.d/wkhtmltox.conf
 SPEC
   rpmbuild --define "_topdir $tmp/rpm" -bb wk.spec
-  file=wkhtmltox-0.12.6.1-4.$target.x86_64.rpm
-  cp rpm/RPMS/x86_64/"$file" .
+  file=wkhtmltox-0.12.6.1-5.$target.$arch.rpm
+  cp rpm/RPMS/"$arch"/"$file" .
   dnf -y install "./$file"
 fi
 export PATH=/usr/local/bin:$PATH
+# ELF e_machine at byte 18 distinguishes native binaries from emulated ones.
+for binary in /usr/local/bin/wkhtmlto{pdf,image} /usr/local/lib/libwkhtmltox.so; do
+  actual=$(od -An -tu2 -j18 -N2 "$binary")
+  echo "$binary: ELF machine $actual (expected $machine for $arch)"
+  [[ $actual -eq $machine ]]
+done
 for tool in wkhtmltopdf wkhtmltoimage; do
   "$tool" --version | grep 'with patched qt'
 done

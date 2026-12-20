@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 New-Item -Type Directory -Force dist | Out-Null
-$zip = Join-Path $PWD 'dist/wkhtmltox-0.12.6-4.windows11-x64.zip'
+$zip = Join-Path $PWD 'dist/wkhtmltox-0.12.6-5.windows11-x64.zip'
 $work = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 New-Item -Type Directory $work | Out-Null
 Copy-Item LICENSE $work

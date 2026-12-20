@@ -1,0 +1,37 @@
+name: Compatibility packages
+on:
+  push:
+    branches: [packaging-0.12.6]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {image: 'debian:13', target: trixie}
+          - {image: 'ubuntu:24.04', target: noble}
+          - {image: 'ubuntu:26.04', target: resolute}
+          - {image: 'almalinux:9', target: el9}
+          - {image: 'almalinux:10', target: el10}
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD:/src" -w /src ${{ matrix.image }} bash packaging/linux.sh ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./packaging/windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win64
+          path: dist/*.zip
+          if-no-files-found: error

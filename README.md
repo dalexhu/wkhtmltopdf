@@ -1,13 +1,24 @@
-wkhtmltopdf and wkhtmltoimage
------------------------------
+# wkhtmltopdf and wkhtmltoimage
 
-wkhtmltopdf and wkhtmltoimage are command line tools to render HTML into PDF
-and various image formats using the QT Webkit rendering engine. These run
-entirely "headless" and do not require a display or display service.
+This community fork packages the legacy patched Qt tools for current x86-64 systems. Both command-line tools run headlessly.
 
-See http://wkhtmltopdf.org for updated documentation.
+[Download compatibility release 4](https://github.com/dalexhu/wkhtmltopdf/releases/tag/v0.12.6-compat.4) for installation commands, checksums, source code and [test results](https://github.com/dalexhu/wkhtmltopdf/actions/runs/50653951499).
 
-## Building
-wkhtmltopdf has its own dedicated repository for building and packaging.
+| System | Asset | Engine |
+| --- | --- | --- |
+| Debian 13 | trixie DEB | 0.12.6.1 |
+| Ubuntu 24.04 / 26.04 | noble / resolute DEB | 0.12.6.1 |
+| AlmaLinux 9 / 10 | el9 / el10 RPM | 0.12.6.1 |
+| Windows 11 | portable x64 ZIP | 0.12.6 |
 
-See https://github.com/wkhtmltopdf/packaging
+**Only render trusted HTML and resources.** This packaging update retains the old WebKit engine and does not include security fixes. Read the [upstream warning](https://wkhtmltopdf.org/downloads.html).
+
+## Rebuild the packages
+
+The scripts verify and repackage pinned binaries from [upstream packaging](https://github.com/wkhtmltopdf/packaging). To build and test the Debian package, run the following from this repository on an x86-64 Docker host.
+
+```sh
+docker run --rm -v "$PWD:/src" -w /src debian:13 bash packaging/linux.sh trixie
+```
+
+See the [workflow](.github/workflows/packages.yml) for other Linux targets. On Windows run `.\packaging\windows.ps1` in PowerShell. Outputs go into `dist/`. For engine builds use the matching Qt and packaging sources in the release source bundle.

@@ -1,10 +1,16 @@
 # wkhtmltopdf and wkhtmltoimage
 
-This community fork packages the legacy patched Qt tools for x86-64 and ARM64 Linux systems and x64 Windows. Both command-line tools run headlessly.
+**English** · [简体中文](README.zh-CN.md)
 
-[Download compatibility release 5](https://github.com/dalexhu/wkhtmltopdf/releases/tag/v0.12.6-compat.5) for installation commands, checksums, source code and [test results](https://github.com/dalexhu/wkhtmltopdf/actions/workflows/packages.yml).
+The [upstream wkhtmltopdf repository](https://github.com/wkhtmltopdf/wkhtmltopdf) was archived on January 2, 2023, and is now read-only.
 
-| System | Asset | Engine |
+This independent community fork repackages and tests the original patched Qt binaries for Linux (x86-64 and ARM64) and Windows (x64). `wkhtmltopdf` converts HTML to PDF and `wkhtmltoimage` converts HTML to images. Both run without a graphical desktop. The rendering engine remains unchanged.
+
+## Downloads
+
+[Download compatibility release 5](https://github.com/dalexhu/wkhtmltopdf/releases/tag/v0.12.6-compat.5) for installation commands, checksums and source code. [View test results](https://github.com/dalexhu/wkhtmltopdf/actions/runs/50655602032).
+
+| System | Package | Tool version |
 | --- | --- | --- |
 | Debian 13 | trixie DEB | 0.12.6.1 |
 | Ubuntu 24.04 / 26.04 | noble / resolute DEB | 0.12.6.1 |

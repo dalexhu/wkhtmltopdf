@@ -1,0 +1,80 @@
+name: Docker Hub
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the latest stable release after testing
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: docker-hub
+  cancel-in-progress: false
+jobs:
+  version:
+    if: github.repository == 'dalexhu/wkhtmltopdf' && !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ github.event.release.tag_name }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [[ -z "$RELEASE" || "$RELEASE" == "$latest" ]]
+          [[ "$latest" =~ ^v0\.12\.6-compat\.[0-9]+$ ]]
+          echo "version=${latest#v}" >> "$GITHUB_OUTPUT"
+  build:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y poppler-utils
+      - run: docker/build.sh "$VERSION" "$ARCH"
+      - run: |
+          for variant in standard cjk; do
+            docker/test.sh "$ARCH" "wkhtmltopdf-local:$VERSION-$ARCH-$variant" "$variant"
+          done
+          docker save "wkhtmltopdf-local:$VERSION-$ARCH-standard" "wkhtmltopdf-local:$VERSION-$ARCH-cjk" > "$ARCH.tar"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: images-${{ matrix.arch }}
+          path: ${{ matrix.arch }}.tar
+          retention-days: 1
+          if-no-files-found: error
+  publish:
+    if: github.event_name == 'release' || (inputs.publish && github.ref == 'refs/heads/packaging-0.12.6')
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: images-*
+          merge-multiple: true
+      - run: docker load -i amd64.tar && docker load -i arm64.tar
+      - env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: printf '%s' "$DOCKERHUB_TOKEN" | docker login -u dalexhu --password-stdin
+      - run: docker/publish.sh "$VERSION"
+      - if: always()
+        run: docker logout

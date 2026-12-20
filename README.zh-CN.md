@@ -21,6 +21,21 @@
 
 **仅渲染可信的 HTML 及其引用的资源。** 本次打包沿用旧版 WebKit 引擎，未包含安全修复。请阅读[上游安全提示](https://wkhtmltopdf.org/downloads.html)。
 
+## Docker
+
+[Docker Hub](https://hub.docker.com/r/dalexhu/wkhtmltopdf) 提供基于 Debian 13 slim 的 Linux AMD64 和 ARM64 镜像。标准版标签为 `0.12.6-compat.5`，含 Noto 中日韩字体的版本为 `0.12.6-compat.5-cjk`。两个版本也可分别使用跟随更新的 `latest` 和 `latest-cjk` 标签。
+
+以下示例适用于资源已内嵌的 HTML 文件，无需挂载宿主机目录。容器以 UID 10001 运行，输出文件由宿主机的 Shell 写入。
+
+```sh
+docker run --rm -i --network none --read-only --tmpfs /tmp \
+  dalexhu/wkhtmltopdf:0.12.6-compat.5-cjk -q - - < report.html > report.pdf
+
+docker run --rm -i --network none --read-only --tmpfs /tmp \
+  --entrypoint wkhtmltoimage dalexhu/wkhtmltopdf:0.12.6-compat.5 \
+  -q --format png - - < report.html > report.png
+```
+
 ## 重新打包
 
 打包脚本从[上游打包仓库](https://github.com/wkhtmltopdf/packaging)下载指定版本的二进制文件，校验后重新打包。在装有 Docker 的 x86-64 或 ARM64 主机上，进入仓库根目录，运行以下命令即可构建并测试 Debian 13 安装包。

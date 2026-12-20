@@ -24,3 +24,5 @@ moc_*.*
 .qmake*
 
 /dist/
+
+/docker/packages/

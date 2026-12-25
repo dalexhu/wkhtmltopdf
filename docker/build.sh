@@ -12,6 +12,12 @@ mkdir -p packages
   curl -fsSL --retry 3 "$url/$file" -o "$file.tmp"
   curl -fsSL --retry 3 "$url/SHA256SUMS" | awk -v f="$file" '$2==f {print $1 "  " f ".tmp"}' | shasum -a 256 -c -
   mv "$file.tmp" "$file"
+  # Noto Emoji: black outline glyphs. The color font has no outlines, so wkhtmltopdf prints blanks with it.
+  curl -fsSL --retry 3 https://registry.npmjs.org/@expo-google-fonts/noto-emoji/-/noto-emoji-0.4.8.tgz -o emoji.tgz
+  echo 'a4c8de9ad9282d50b26dc9f01b27a5b0fca065190a6e431a0f20123d817eceda  emoji.tgz' | shasum -a 256 -c -
+  tar xzOf emoji.tgz package/400Regular/NotoEmoji_400Regular.ttf > NotoEmoji-Regular.ttf
+  tar xzOf emoji.tgz package/LICENSE_FONT > NotoEmoji-LICENSE.txt
+  rm emoji.tgz
 )
 for variant in standard cjk; do
   docker buildx build --load --platform "linux/$arch" --target "$variant" \

@@ -23,16 +23,18 @@ Choose `arm64.deb` or `aarch64.rpm` for ARM64 Linux, and `amd64.deb` or `x86_64.
 
 ## Docker
 
-[Docker Hub](https://hub.docker.com/r/dalexhu/wkhtmltopdf) provides Debian 13 slim images for Linux AMD64 and ARM64. Use `0.12.6-compat.5` for the standard image or `0.12.6-compat.5-cjk` for Noto CJK fonts. The moving tags are `latest` and `latest-cjk`.
+[Docker Hub](https://hub.docker.com/r/dalexhu/wkhtmltopdf) provides Debian 13 slim images for Linux AMD64 and ARM64. Use `0.12.6-compat.5-r2` for the standard image or `0.12.6-compat.5-r2-cjk` for Noto CJK fonts. The moving tags are `latest` and `latest-cjk`.
+
+Since `r2`, both images include Noto Emoji, so ✅, ⚠ and 🔥 print as black outlines. Color emoji are not supported, and emoji made of several characters, such as flags, are not joined.
 
 Convert a self-contained HTML file without mounting the host directory. The container runs as UID 10001. The host shell writes the output file.
 
 ```sh
 docker run --rm -i --network none --read-only --tmpfs /tmp \
-  dalexhu/wkhtmltopdf:0.12.6-compat.5-cjk -q - - < report.html > report.pdf
+  dalexhu/wkhtmltopdf:0.12.6-compat.5-r2-cjk -q - - < report.html > report.pdf
 
 docker run --rm -i --network none --read-only --tmpfs /tmp \
-  --entrypoint wkhtmltoimage dalexhu/wkhtmltopdf:0.12.6-compat.5 \
+  --entrypoint wkhtmltoimage dalexhu/wkhtmltopdf:0.12.6-compat.5-r2 \
   -q --format png - - < report.html > report.png
 ```
 

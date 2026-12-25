@@ -23,16 +23,18 @@
 
 ## Docker
 
-[Docker Hub](https://hub.docker.com/r/dalexhu/wkhtmltopdf) 提供基于 Debian 13 slim 的 Linux AMD64 和 ARM64 镜像。标准版标签为 `0.12.6-compat.5`，含 Noto 中日韩字体的版本为 `0.12.6-compat.5-cjk`。两个版本也可分别使用跟随更新的 `latest` 和 `latest-cjk` 标签。
+[Docker Hub](https://hub.docker.com/r/dalexhu/wkhtmltopdf) 提供基于 Debian 13 slim 的 Linux AMD64 和 ARM64 镜像。标准版标签为 `0.12.6-compat.5-r2`，含 Noto 中日韩字体的版本为 `0.12.6-compat.5-r2-cjk`。两个版本也可分别使用跟随更新的 `latest` 和 `latest-cjk` 标签。
+
+从 `r2` 起，两个版本都带 Noto Emoji 字体，✅、⚠、🔥 会显示为黑色轮廓。不支持彩色 Emoji；国旗这类由几个字符组成的 Emoji 不会拼合。
 
 以下示例适用于资源已内嵌的 HTML 文件，无需挂载宿主机目录。容器以 UID 10001 运行，输出文件由宿主机的 Shell 写入。
 
 ```sh
 docker run --rm -i --network none --read-only --tmpfs /tmp \
-  dalexhu/wkhtmltopdf:0.12.6-compat.5-cjk -q - - < report.html > report.pdf
+  dalexhu/wkhtmltopdf:0.12.6-compat.5-r2-cjk -q - - < report.html > report.pdf
 
 docker run --rm -i --network none --read-only --tmpfs /tmp \
-  --entrypoint wkhtmltoimage dalexhu/wkhtmltopdf:0.12.6-compat.5 \
+  --entrypoint wkhtmltoimage dalexhu/wkhtmltopdf:0.12.6-compat.5-r2 \
   -q --format png - - < report.html > report.png
 ```
 

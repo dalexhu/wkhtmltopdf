@@ -15,6 +15,12 @@ pdftotext "$tmp/test.pdf" "$tmp/text"
 for item in Header 'Report A' 'Report B' 'Page 1 of 2' 'Page 2 of 2'; do grep -F "$item" "$tmp/text"; done
 "${run[@]}" --entrypoint wkhtmltoimage "$image" -q --format png basic.html - > "$tmp/test.png"
 file "$tmp/test.png" | grep 'PNG image'
+"${run[@]}" "$image" -q emoji.html - > "$tmp/emoji.pdf"
+pdffonts "$tmp/emoji.pdf" | grep 'NotoEmoji'
+pdftotext "$tmp/emoji.pdf" - | grep -F '✅'
+# The emoji font has digits too. Ordinary text must not use it.
+"${run[@]}" "$image" -q digits.html - > "$tmp/digits.pdf"
+if pdffonts "$tmp/digits.pdf" | grep 'NotoEmoji'; then exit 1; fi
 if [[ $variant == cjk ]]; then
   "${run[@]}" "$image" -q chinese.html - > "$tmp/cjk.pdf"
   pdffonts "$tmp/cjk.pdf" | grep 'NotoSansCJK'

@@ -11,6 +11,8 @@ The [upstream wkhtmltopdf repository](https://github.com/wkhtmltopdf/wkhtmltopdf
 
 This independent community fork repackages and tests the original patched Qt binaries for Linux (x86-64 and ARM64) and Windows (x64). `wkhtmltopdf` converts HTML to PDF and `wkhtmltoimage` converts HTML to images. Both run without a graphical desktop. The rendering engine remains unchanged.
 
+The `packaging-0.12.6` branch is based on upstream [0.12.6.x](https://github.com/wkhtmltopdf/wkhtmltopdf/tree/0.12.6.x). GitHub compares it with upstream `master` (`0.12.7-dev`) by default. The displayed commit gap does not measure missing stable updates.
+
 ## Downloads
 
 [Download compatibility release 5](https://github.com/dalexhu/wkhtmltopdf/releases/tag/v0.12.6-compat.5) for installation commands, checksums and source code. [View test results](https://github.com/dalexhu/wkhtmltopdf/actions/runs/50655602032).
@@ -28,7 +30,7 @@ Choose `arm64.deb` or `aarch64.rpm` for ARM64 Linux, and `amd64.deb` or `x86_64.
 
 ## Docker
 
-[Docker Hub](https://hub.docker.com/r/dalexhu/wkhtmltopdf) provides Debian 13 slim images for Linux AMD64 and ARM64. Use `0.12.6-compat.5-r2` for the standard image or `0.12.6-compat.5-r2-cjk` for Noto CJK fonts. The moving tags are `latest` and `latest-cjk`.
+[Docker Hub](https://hub.docker.com/r/dalexhu/wkhtmltopdf) provides Debian 13 slim images for Linux AMD64 and ARM64. Use `0.12.6-compat.5-r3` for the standard image or `0.12.6-compat.5-r3-cjk` for Noto CJK fonts. The moving tags are `latest` and `latest-cjk`.
 
 Since `r2`, both images include Noto Emoji, so ✅, ⚠ and 🔥 print as black outlines. Color emoji are not supported, and emoji made of several characters, such as flags, are not joined.
 
@@ -36,12 +38,53 @@ Convert a self-contained HTML file without mounting the host directory. The cont
 
 ```sh
 docker run --rm -i --network none --read-only --tmpfs /tmp \
-  dalexhu/wkhtmltopdf:0.12.6-compat.5-r2-cjk -q - - < report.html > report.pdf
+  dalexhu/wkhtmltopdf:0.12.6-compat.5-r3-cjk -q - - < report.html > report.pdf
 
 docker run --rm -i --network none --read-only --tmpfs /tmp \
-  --entrypoint wkhtmltoimage dalexhu/wkhtmltopdf:0.12.6-compat.5-r2 \
+  --entrypoint wkhtmltoimage dalexhu/wkhtmltopdf:0.12.6-compat.5-r3 \
   -q --format png - - < report.html > report.png
 ```
+
+### Loading images and CSS
+
+The examples above disable networking. Missing resources can still produce a successful exit code. Remove `-q` to see warnings and inspect the output.
+
+**Online resources.** Allow network access only for trusted pages and resources. This example assumes an existing `reports-net` network with a reachable report service. Pass the page URL directly so relative paths resolve against it.
+
+```sh
+docker run --rm --network reports-net --read-only --tmpfs /tmp \
+  dalexhu/wkhtmltopdf:0.12.6-compat.5-r3-cjk \
+  http://reports:8000/report.html - > report.pdf
+```
+
+For HTML on stdin, use absolute URLs or put `<base href="http://reports:8000/">` before resource references in `<head>`. Inside the container, `localhost` refers to the container itself.
+
+**Offline resources.** Place the HTML, images and CSS in a dedicated `report-assets/` directory, preserving relative paths. Mount it read-only and allow local resources only under `/data`.
+
+```sh
+docker run --rm --network none --read-only --tmpfs /tmp \
+  -v "$PWD/report-assets:/data:ro" \
+  dalexhu/wkhtmltopdf:0.12.6-compat.5-r3-cjk \
+  --allow /data /data/report.html - > report.pdf
+
+docker run --rm --network none --read-only --tmpfs /tmp \
+  -v "$PWD/report-assets:/data:ro" --entrypoint wkhtmltoimage \
+  dalexhu/wkhtmltopdf:0.12.6-compat.5-r3 \
+  --allow /data --format png /data/report.html - > report.png
+```
+
+### Verify signatures and build attestations
+
+Starting with `r3`, each variant has a keyless Cosign signature on its multi-platform OCI index. The index includes an SPDX software bill of materials (SBOM) and SLSA build provenance for each platform. This signature covers the image index only. Standalone packages and earlier revisions are outside its scope.
+
+From the repository root, run the following with Cosign 3, Docker Buildx and jq. The script verifies the signature by digest, checks both platforms for attestations and prints a digest-pinned image reference for deployment.
+
+```sh
+./docker/verify.sh 0.12.6-compat.5-r3 refs/heads/packaging-0.12.6
+./docker/verify.sh 0.12.6-compat.5-r3-cjk refs/heads/packaging-0.12.6
+```
+
+These images were published by a [manual workflow run](https://github.com/dalexhu/wkhtmltopdf/actions/runs/52006381541) on the default branch. For a build triggered by a GitHub Release, pass the expected `refs/tags/<release-tag>` instead. Provenance describes image assembly. Qt and WebKit remain upstream prebuilt binaries.
 
 ## Rebuild the packages
 
@@ -55,6 +98,6 @@ See the [workflow](.github/workflows/packages.yml) for other Linux targets. On W
 
 ## Maintenance and roadmap
 
-We maintain package dependencies, Docker images, fonts and compatibility tests. Package, image and tool versions differ. For example, `r2` in `0.12.6-compat.5-r2` identifies an image revision. The Linux tools still report `0.12.6.1`.
+We maintain package dependencies, Docker images, fonts and compatibility tests. Package, image and tool versions differ. For example, `r3` in `0.12.6-compat.5-r3` identifies an image revision. The Linux tools still report `0.12.6.1`.
 
-Next we plan to expand pagination and multilingual font tests and evaluate multi-platform image signing, software bills of materials (SBOMs) and build provenance. Longer term, we want to verify builds of patched Qt and both tools from source. These plans have no target release date.
+Next we plan to expand pagination and multilingual font tests and evaluate signing standalone packages. Longer term, we want to verify builds of patched Qt and both tools from source. These plans have no target release date.

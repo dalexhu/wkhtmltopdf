@@ -1,4 +1,4 @@
 [submodule "qt"]
   path   = qt
-  url    = https://github.com/wkhtmltopdf/qt.git
-  branch = wk_4.8.7
+	url = https://github.com/dalexhu/qt.git
+	branch = wk-0.12.6.2

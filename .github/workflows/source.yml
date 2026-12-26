@@ -1,0 +1,68 @@
+name: Debian 13 source builds
+on:
+  push:
+    branches: [source-0.12.6.2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Resolve pinned Qt source
+        id: qt
+        run: |
+          sha=$(git rev-parse HEAD:qt)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          mkdir -p build/qt qt
+          curl --retry 3 -fsSL "https://codeload.github.com/dalexhu/qt/tar.gz/$sha" -o build/qt.tar.gz
+          sha256sum -c packaging/source/qt.sha256
+          tar xzf build/qt.tar.gz --strip-components=1 -C qt
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        id: cache
+        with:
+          path: build/qt
+          key: qt13-${{ matrix.arch }}-${{ steps.qt.outputs.sha }}-${{ hashFiles('packaging/source/qt.*', 'packaging/source/deps.sh') }}
+      - name: Prepare native compiler
+        run: |
+          docker run -d --name compiler -v "$PWD:/src:ro" -v "$PWD/qt:/src/qt" -v "$PWD/build:/build" -w /src debian:13 sleep infinity
+          test "$(docker exec compiler dpkg --print-architecture)" = "$ARCH"
+          docker exec compiler bash packaging/source/deps.sh
+      - name: Compile patched Qt and WebKit
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          docker exec compiler bash packaging/source/qt.sh > build/qt.log 2>&1 || {
+            grep -m 20 'error:' build/qt.log || true
+            tail -50 build/qt.log
+            exit 1
+          }
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: build/qt
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Compile wkhtmltox and check output
+        run: |
+          docker exec --env JOBS=4 compiler bash packaging/source/app.sh
+          docker exec compiler bash packaging/source/check.sh
+          tar czf "wkhtmltox-trixie-$ARCH.tar.gz" -C build/dist .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: source-${{ matrix.arch }}
+          path: |
+            wkhtmltox-trixie-*.tar.gz
+            build/qt.log
+          retention-days: 7

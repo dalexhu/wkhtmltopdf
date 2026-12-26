@@ -1,28 +1,31 @@
 #!/usr/bin/env bash
-# Publish the four tested local images as two multi-platform indexes.
 set -euo pipefail
 version=${1:?version without v}
 [[ $version =~ ^0\.12\.6-compat\.[0-9]+$ ]] || exit 2
 repo=dalexhu/wkhtmltopdf
-# Raise this when the image changes but the packages don't, so that a published version tag keeps its content.
-release="$version-r2"
-if docker buildx imagetools inspect "$repo:$release" >/dev/null 2>&1; then
-  echo "$repo:$release is already published" >&2; exit 1
-fi
+release="$version-r3"
+identity="https://github.com/$GITHUB_WORKFLOW_REF"
 for variant in standard cjk; do
   suffix=
   if [[ $variant == cjk ]]; then suffix=-cjk; fi
-  sources=()
-  for arch in amd64 arm64; do
-    tag="$repo:$release$suffix-$arch"
-    docker tag "wkhtmltopdf-local:$version-$arch-$variant" "$tag"
-    docker push "$tag"
-    digest=$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')
-    [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]]
-    sources+=("$repo@$digest")
-  done
-  docker buildx imagetools create -t "$repo:$release$suffix" "${sources[@]}"
+  tag="$repo:$release$suffix"
+  if docker buildx imagetools inspect "$tag" >/dev/null 2>&1; then
+    echo "$tag is already published" >&2; exit 1
+  fi
+  digest=$(python3 docker/oci.py "$variant" amd64 arm64)
+  ref="$repo@$digest"
+  skopeo copy --all --preserve-digests "oci:$variant:bundle" "docker://$repo:staging-$GITHUB_RUN_ID$suffix"
+  cosign sign --yes "$ref"
+  cosign verify --certificate-identity "$identity" \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com "$ref" > /dev/null
+  echo "$ref" > "$variant.ref"
 done
-for suffix in '' -cjk; do
-  docker buildx imagetools create -t "$repo:latest$suffix" "$repo:$release$suffix"
+for variant in standard cjk; do
+  suffix=
+  if [[ $variant == cjk ]]; then suffix=-cjk; fi
+  ref=$(cat "$variant.ref")
+  docker buildx imagetools create -t "$repo:$release$suffix" -t "$repo:latest$suffix" "$ref"
+  for tag in "$release$suffix" "latest$suffix"; do
+    [[ $(docker buildx imagetools inspect "$repo:$tag" --format '{{.Manifest.Digest}}') == "${ref#*@}" ]]
+  done
 done

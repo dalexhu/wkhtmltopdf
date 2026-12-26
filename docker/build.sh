@@ -20,7 +20,17 @@ mkdir -p packages
   rm emoji.tgz
 )
 for variant in standard cjk; do
-  docker buildx build --load --platform "linux/$arch" --target "$variant" \
-    --build-arg VERSION="$version" --provenance=false \
-    -t "wkhtmltopdf-local:$version-$arch-$variant" .
+  tag="wkhtmltopdf-local:$version-$arch-$variant"
+  args=(--platform "linux/$arch" --target "$variant" --build-arg VERSION="$version" -t "$tag")
+  if [[ ${OCI_BUILD:-0} == 1 ]]; then
+    dir="$variant-$arch"
+    docker buildx build "${args[@]}" --sbom=true --provenance=mode=max \
+      --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+      --output "type=oci,dest=$dir,tar=false" .
+    python3 oci.py "$variant" "$arch"
+    skopeo copy --override-arch "$arch" "oci:$dir:bundle" "docker-daemon:$tag"
+    tar -cf "../$dir.tar" "$dir"
+  else
+    docker buildx build "${args[@]}" --load .
+  fi
 done

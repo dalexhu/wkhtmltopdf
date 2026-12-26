@@ -438,8 +438,7 @@ void ResourceObject::amfinished(QNetworkReply * reply) {
 	int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
 	if ((networkStatus != 0 && networkStatus != 5) || (httpStatus > 399 && httpErrorCode == 0))
 	{
-		QFileInfo fi(reply->url().toString());
-		QString extension = fi.completeSuffix().toLower().remove(QRegExp("\\?.*$"));
+		const QString extension = QFileInfo(reply->url().path()).suffix().toLower();
 		bool mediaFile = settings::LoadPage::mediaFilesExtensions.contains(extension);
 		if ( ! mediaFile) {
 			// XXX: Notify network errors as higher priority than HTTP errors.

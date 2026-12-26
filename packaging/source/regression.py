@@ -97,12 +97,14 @@ class Regression(unittest.TestCase):
             self.assertEqual("/logo.png" in self.paths, printing)
 
     def test_svg(self):
-        html = f'<img src="{self.server()}/missing.svg?v=1">'.encode()
-        for mode, code in (("abort", 1), ("ignore", 0)):
-            run("wkhtmltopdf", "-q", "--load-media-error-handling", mode,
-                "-", self.pdf, data=html, status=code)
-            self.assertIn("/missing.svg?v=1", self.paths)
-            self.paths.clear()
+        origin = self.server()
+        for path in ("/missing.svg?v=1", "/missing.v2.SVG?v=1.0"):
+            html = f'<img src="{origin}{path}">'.encode()
+            for mode, code in (("abort", 1), ("ignore", 0)):
+                run("wkhtmltopdf", "-q", "--load-media-error-handling", mode,
+                    "-", self.pdf, data=html, status=code)
+                self.assertIn(path, self.paths)
+                self.paths.clear()
 
     def test_image_temp(self):
         output = run("env", f"TMPDIR={self.dir}", "wkhtmltoimage", "-q",

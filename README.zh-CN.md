@@ -2,6 +2,8 @@
 
 [English](README.md) · **简体中文** · [反馈问题](https://github.com/dalexhu/wkhtmltopdf/issues/new/choose) · [贡献指南](CONTRIBUTING.md) · [安全政策](SECURITY.md)
 
+**当前为开发分支。** 可在 Debian 13 AMD64 或 ARM64 上[从源码构建 0.12.6.2](packaging/source/README.md)。下方下载链接和 Docker 示例仍对应已发布的兼容版。
+
 [![Release](https://img.shields.io/github/v/release/dalexhu/wkhtmltopdf)](https://github.com/dalexhu/wkhtmltopdf/releases/latest)
 [![Docker pulls](https://img.shields.io/docker/pulls/dalexhu/wkhtmltopdf)](https://hub.docker.com/r/dalexhu/wkhtmltopdf)
 [![Packages](https://github.com/dalexhu/wkhtmltopdf/actions/workflows/packages.yml/badge.svg)](https://github.com/dalexhu/wkhtmltopdf/actions/workflows/packages.yml)
@@ -9,7 +11,7 @@
 
 [wkhtmltopdf 上游仓库](https://github.com/wkhtmltopdf/wkhtmltopdf)已于 2023 年 1 月 2 日归档，现为只读状态。
 
-本项目是由社区独立维护的分支。我们使用上游提供的二进制文件（含打过补丁的 Qt），为 Linux（x86-64 和 ARM64）及 Windows（x64）重新打包并测试。`wkhtmltopdf` 将 HTML 转为 PDF，`wkhtmltoimage` 将 HTML 转为图片。两者均可在无图形桌面的环境中运行。本分支保留了原有的渲染引擎。
+本项目由社区独立维护。稳定分支使用上游提供的二进制文件（含打过补丁的 Qt），为 Linux（x86-64 和 ARM64）及 Windows（x64）重新打包并测试。`wkhtmltopdf` 将 HTML 转为 PDF，`wkhtmltoimage` 将 HTML 转为图片。两者均可在无图形桌面的环境中运行。稳定版保留了原有的渲染引擎。
 
 本仓库的 `packaging-0.12.6` 分支基于上游 [0.12.6.x](https://github.com/wkhtmltopdf/wkhtmltopdf/tree/0.12.6.x) 稳定分支。GitHub 默认将它与上游 `master`（`0.12.7-dev`）比较，因此页面上的落后提交数不代表缺少稳定版更新。
 
@@ -100,4 +102,4 @@ docker run --rm -v "$PWD:/src" -w /src debian:13 bash packaging/linux.sh trixie
 
 目前维护安装包依赖、Docker 镜像、字体和兼容性测试。安装包、镜像与工具本身分别使用不同的版本号。例如，`0.12.6-compat.5-r3` 中的 `r3` 仅表示镜像修订，Linux 工具仍报告 `0.12.6.1`。
 
-下一步计划扩充分页和多语言字体回归测试，并评估独立安装包签名。长期目标是验证能否从源码构建带补丁的 Qt 和这两个工具。这些工作尚未确定发布日期。
+下一步计划扩充分页和多语言字体回归测试，并评估独立安装包签名。这些工作尚未确定发布日期。

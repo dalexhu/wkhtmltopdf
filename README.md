@@ -2,6 +2,8 @@
 
 **English** · [简体中文](README.zh-CN.md) · [Open an issue](https://github.com/dalexhu/wkhtmltopdf/issues/new/choose) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
 
+**Development branch.** [Build 0.12.6.2 from source](packaging/source/README.md) on Debian 13 AMD64 or ARM64. The downloads and Docker examples below refer to the stable compatibility release.
+
 [![Release](https://img.shields.io/github/v/release/dalexhu/wkhtmltopdf)](https://github.com/dalexhu/wkhtmltopdf/releases/latest)
 [![Docker pulls](https://img.shields.io/docker/pulls/dalexhu/wkhtmltopdf)](https://hub.docker.com/r/dalexhu/wkhtmltopdf)
 [![Packages](https://github.com/dalexhu/wkhtmltopdf/actions/workflows/packages.yml/badge.svg)](https://github.com/dalexhu/wkhtmltopdf/actions/workflows/packages.yml)
@@ -9,7 +11,7 @@
 
 The [upstream wkhtmltopdf repository](https://github.com/wkhtmltopdf/wkhtmltopdf) was archived on January 2, 2023, and is now read-only.
 
-This independent community fork repackages and tests the original patched Qt binaries for Linux (x86-64 and ARM64) and Windows (x64). `wkhtmltopdf` converts HTML to PDF and `wkhtmltoimage` converts HTML to images. Both run without a graphical desktop. The rendering engine remains unchanged.
+The stable branch of this independent community fork repackages and tests the original patched Qt binaries for Linux (x86-64 and ARM64) and Windows (x64). `wkhtmltopdf` converts HTML to PDF and `wkhtmltoimage` converts HTML to images. Both run without a graphical desktop. The rendering engine remains unchanged.
 
 The `packaging-0.12.6` branch is based on upstream [0.12.6.x](https://github.com/wkhtmltopdf/wkhtmltopdf/tree/0.12.6.x). GitHub compares it with upstream `master` (`0.12.7-dev`) by default. The displayed commit gap does not measure missing stable updates.
 
@@ -100,4 +102,4 @@ See the [workflow](.github/workflows/packages.yml) for other Linux targets. On W
 
 We maintain package dependencies, Docker images, fonts and compatibility tests. Package, image and tool versions differ. For example, `r3` in `0.12.6-compat.5-r3` identifies an image revision. The Linux tools still report `0.12.6.1`.
 
-Next we plan to expand pagination and multilingual font tests and evaluate signing standalone packages. Longer term, we want to verify builds of patched Qt and both tools from source. These plans have no target release date.
+Next we plan to expand pagination and multilingual font tests and evaluate signing standalone packages. These plans have no target release date.

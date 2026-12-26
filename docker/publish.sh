@@ -16,8 +16,15 @@ for variant in standard cjk; do
   ref="$repo@$digest"
   skopeo copy --all --preserve-digests "oci:$variant:bundle" "docker://$repo:staging-$GITHUB_RUN_ID$suffix"
   cosign sign --yes "$ref"
-  cosign verify --certificate-identity "$identity" \
-    --certificate-oidc-issuer https://token.actions.githubusercontent.com "$ref" > /dev/null
+  # Docker Hub may take a few seconds to expose a new OCI referrer.
+  for delay in 2 4 8 16 32; do
+    sleep "$delay"
+    if cosign verify --certificate-identity "$identity" \
+        --certificate-oidc-issuer https://token.actions.githubusercontent.com "$ref" > /dev/null; then
+      break
+    fi
+    if [[ $delay == 32 ]]; then exit 1; fi
+  done
   echo "$ref" > "$variant.ref"
 done
 for variant in standard cjk; do

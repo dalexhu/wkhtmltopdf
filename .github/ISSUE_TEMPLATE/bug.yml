@@ -1,0 +1,38 @@
+name: Compatibility bug / 兼容性问题
+description: Report installation, rendering or Docker problems. 可用中英文反馈安装、渲染或镜像问题。
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For vulnerabilities, [report privately](https://github.com/dalexhu/wkhtmltopdf/security/advisories/new).
+        Remove credentials, customer data and private URLs. 请移除凭据、客户数据和内部链接。
+  - type: input
+    id: artifact
+    attributes:
+      label: Package filename or image tag / 安装包名称或镜像标签
+      description: Include the digest for latest tags. 使用浮动标签时请提供镜像摘要。
+      placeholder: dalexhu/wkhtmltopdf:0.12.6-compat.5-r2-cjk
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: OS and architecture / 操作系统及架构
+      placeholder: Debian 13 ARM64
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      description: Include the command and minimal standalone HTML. 请附命令和最小 HTML 示例。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual results / 预期与实际结果
+      description: Include sanitized errors and the last working version if known. 请附脱敏错误信息及已知可用版本。
+    validations:
+      required: true

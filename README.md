@@ -1,6 +1,11 @@
 # wkhtmltopdf and wkhtmltoimage
 
-**English** · [简体中文](README.zh-CN.md)
+**English** · [简体中文](README.zh-CN.md) · [Open an issue](https://github.com/dalexhu/wkhtmltopdf/issues/new/choose) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
+
+[![Release](https://img.shields.io/github/v/release/dalexhu/wkhtmltopdf)](https://github.com/dalexhu/wkhtmltopdf/releases/latest)
+[![Docker pulls](https://img.shields.io/docker/pulls/dalexhu/wkhtmltopdf)](https://hub.docker.com/r/dalexhu/wkhtmltopdf)
+[![Packages](https://github.com/dalexhu/wkhtmltopdf/actions/workflows/packages.yml/badge.svg)](https://github.com/dalexhu/wkhtmltopdf/actions/workflows/packages.yml)
+[![Docker Hub](https://github.com/dalexhu/wkhtmltopdf/actions/workflows/docker.yml/badge.svg)](https://github.com/dalexhu/wkhtmltopdf/actions/workflows/docker.yml)
 
 The [upstream wkhtmltopdf repository](https://github.com/wkhtmltopdf/wkhtmltopdf) was archived on January 2, 2023, and is now read-only.
 
@@ -47,3 +52,9 @@ docker run --rm -v "$PWD:/src" -w /src debian:13 bash packaging/linux.sh trixie
 ```
 
 See the [workflow](.github/workflows/packages.yml) for other Linux targets. On Windows run `.\packaging\windows.ps1` in PowerShell. Outputs go into `dist/`. For engine builds use the matching Qt and packaging sources in the release source bundle.
+
+## Maintenance and roadmap
+
+We maintain package dependencies, Docker images, fonts and compatibility tests. Package, image and tool versions differ. For example, `r2` in `0.12.6-compat.5-r2` identifies an image revision. The Linux tools still report `0.12.6.1`.
+
+Next we plan to expand pagination and multilingual font tests and evaluate multi-platform image signing, software bills of materials (SBOMs) and build provenance. Longer term, we want to verify builds of patched Qt and both tools from source. These plans have no target release date.

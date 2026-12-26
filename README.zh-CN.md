@@ -1,6 +1,11 @@
 # wkhtmltopdf 和 wkhtmltoimage
 
-[English](README.md) · **简体中文**
+[English](README.md) · **简体中文** · [反馈问题](https://github.com/dalexhu/wkhtmltopdf/issues/new/choose) · [贡献指南](CONTRIBUTING.md) · [安全政策](SECURITY.md)
+
+[![Release](https://img.shields.io/github/v/release/dalexhu/wkhtmltopdf)](https://github.com/dalexhu/wkhtmltopdf/releases/latest)
+[![Docker pulls](https://img.shields.io/docker/pulls/dalexhu/wkhtmltopdf)](https://hub.docker.com/r/dalexhu/wkhtmltopdf)
+[![Packages](https://github.com/dalexhu/wkhtmltopdf/actions/workflows/packages.yml/badge.svg)](https://github.com/dalexhu/wkhtmltopdf/actions/workflows/packages.yml)
+[![Docker Hub](https://github.com/dalexhu/wkhtmltopdf/actions/workflows/docker.yml/badge.svg)](https://github.com/dalexhu/wkhtmltopdf/actions/workflows/docker.yml)
 
 [wkhtmltopdf 上游仓库](https://github.com/wkhtmltopdf/wkhtmltopdf)已于 2023 年 1 月 2 日归档，现为只读状态。
 
@@ -47,3 +52,9 @@ docker run --rm -v "$PWD:/src" -w /src debian:13 bash packaging/linux.sh trixie
 ```
 
 其他 Linux 发行版的镜像和参数见[构建工作流](.github/workflows/packages.yml)。在 Windows 上，请在 PowerShell 中运行 `.\packaging\windows.ps1`。安装包生成在 `dist/` 目录下。如需从源码编译渲染引擎，请使用发布页源码包中与工具版本匹配的 Qt 源码和打包脚本。
+
+## 维护范围与路线图
+
+目前维护安装包依赖、Docker 镜像、字体和兼容性测试。安装包、镜像与工具本身分别使用不同的版本号。例如，`0.12.6-compat.5-r2` 中的 `r2` 仅表示镜像修订，Linux 工具仍报告 `0.12.6.1`。
+
+下一步计划扩充分页和多语言字体回归测试，评估多架构镜像签名、软件物料清单（SBOM）和构建来源证明。长期目标是验证能否从源码构建带补丁的 Qt 和这两个工具。这些工作尚未确定发布日期。

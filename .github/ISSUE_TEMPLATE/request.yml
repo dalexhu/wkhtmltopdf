@@ -1,0 +1,21 @@
+name: Request or question / 建议与咨询
+description: Suggest a platform, correct the docs or ask about usage. 平台支持、文档纠错或使用咨询。
+body:
+  - type: dropdown
+    id: topic
+    attributes:
+      label: Topic / 主题
+      options:
+        - Platform or packaging / 平台或打包
+        - Docker or fonts / Docker 或字体
+        - Documentation / 文档
+        - Usage / 使用咨询
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: What are you trying to do? / 你希望解决什么问题？
+      description: Include the platform, use case or affected documentation link. 请补充平台、使用场景或文档链接。
+    validations:
+      required: true

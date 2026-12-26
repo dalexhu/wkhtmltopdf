@@ -26,3 +26,6 @@ pdftotext "$tmp/test.pdf" "$tmp/text"
 for item in Header 'Report A' 'Report B' 'Page 1 of 2' 'Page 2 of 2'; do grep -F "$item" "$tmp/text"; done
 wkhtmltoimage -q docker/tests/basic.html "$tmp/test.png"
 file "$tmp/test.png" | grep 'PNG image'
+python3 packaging/source/regression.py
+gcc -Wall -Werror -I"$root/include" packaging/source/callbacks.c -L"$root/lib" -lwkhtmltox -o "$tmp/callbacks"
+timeout 30 "$tmp/callbacks"

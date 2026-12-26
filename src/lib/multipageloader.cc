@@ -71,8 +71,15 @@ void MyNetworkAccessManager::allow(QString path) {
 	allowed.insert(x);
 }
 
+// URLs may carry signed paths, credentials, query tokens or inline data.
+static QString requestOrigin(const QUrl &url) {
+	if (url.scheme() == "http" || url.scheme() == "https")
+		return url.toString(QUrl::RemoveUserInfo | QUrl::RemovePath | QUrl::RemoveQuery | QUrl::RemoveFragment);
+	return url.scheme() + ":";
+}
+
 QNetworkReply * MyNetworkAccessManager::createRequest(Operation op, const QNetworkRequest & req, QIODevice * outgoingData) {
-	emit debug(QString("Creating request: ") + req.url().toString());
+	emit debug(QString("Creating request: ") + requestOrigin(req.url()));
 
 	if (disposed)
 	{
@@ -174,7 +181,7 @@ bool MyQWebPage::javaScriptPrompt(QWebFrame *, const QString & msg, const QStrin
 
 void MyQWebPage::javaScriptConsoleMessage(const QString & message, int lineNumber, const QString & sourceID) {
 	if (resource.settings.debugJavascript)
-		resource.info(QString("%1:%2 %3").arg(sourceID).arg(lineNumber).arg(message));
+		resource.info(QString("%1:%2 %3").arg(requestOrigin(QUrl(sourceID))).arg(lineNumber).arg(message));
 }
 
 bool MyQWebPage::shouldInterruptJavaScript() {
@@ -425,7 +432,7 @@ void ResourceObject::error(const QString & str) {
  * \param reply The networkreply that has finished
  */
 void ResourceObject::amfinished(QNetworkReply * reply) {
-	debug(QString("Finished request: ") + reply->url().toString());
+	debug(QString("Finished request: ") + requestOrigin(reply->url()));
 
 	int networkStatus = reply->error();
 	int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();

@@ -153,3 +153,42 @@
 +        }
 +    }
      for (unsigned i = 0; i < pageCount; ++i) {
+--- a/src/gui/painting/qpdf.cpp
++++ b/src/gui/painting/qpdf.cpp
+@@ -1985,2 +1985,13 @@
+ #else
++    // Register new glyphs in font order without renumbering any earlier
++    // text run. Paint both passes in the original visual order.
++    typedef QPair<glyph_t, int> GlyphPosition;
++    QVarLengthArray<GlyphPosition> order(glyphs.size());
++    QVarLengthArray<int> subset(glyphs.size());
++    for (int i = 0; i < glyphs.size(); ++i)
++        order[i] = GlyphPosition(glyphs[i], i);
++    qSort(order.data(), order.data() + order.size());
++    for (int i = 0; i < order.size(); ++i)
++        subset[order[i].second] = font->addGlyph(order[i].first);
++
+     qreal last_x = 0.;
+@@ -1994,3 +2005,3 @@
+         char buf[5];
+-        int g = font->addGlyph(glyphs[i]);
++        int g = subset[i];
+         *currentPage << x - last_x << last_y - y << "Td <"
+@@ -2014,3 +2025,3 @@
+             char buf[5];
+-            int g = font->addGlyph(glyphs[i]);
++            int g = subset[i];
+             *currentPage << x - last_x << last_y - y << "Td <"
+--- a/src/gui/text/qfontsubset.cpp
++++ b/src/gui/text/qfontsubset.cpp
+@@ -432,3 +432,9 @@
+         int idx = glyph_indices.indexOf(glyphs.glyphs[0]);
+-        if (idx >= 0 && !reverseMap.at(idx))
++        if (idx < 0)
++            continue;
++        // Some CJK fonts share a glyph between a Kangxi radical and its
++        // unified ideograph. Prefer the latter only for an equivalent pair.
++        int previous = reverseMap.at(idx);
++        if (!previous || (idx && previous >= 0x2f00 && previous <= 0x2fd5
++            && uc >= 0x4e00 && uc <= 0x9fff && QChar::decomposition(previous) == QString(ch)))
+             reverseMap[idx] = uc;

@@ -23,6 +23,10 @@ test -s /tmp/basic.pdf
 test -s /tmp/basic.png
 ldconfig -p | grep -F 'libwkhtmltox.so.0 '
 apt-get install -y --no-install-recommends gcc libc6-dev file python3 poppler-utils
+if [[ $ID == debian ]]; then
+  apt-get install -y --no-install-recommends fonts-noto-cjk
+  export WK_TEST_CJK=1
+fi
 bash packaging/source/check.sh --installed
 dpkg --purge wkhtmltox
 for path in /usr/bin/wkhtmlto{pdf,image} /usr/lib/libwkhtmltox.so* /usr/include/wkhtmltox; do

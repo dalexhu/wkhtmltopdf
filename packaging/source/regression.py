@@ -179,6 +179,29 @@ class Regression(unittest.TestCase):
         # 96 CSS px at the default WebKit shrink factor of 0.8.
         self.assertAlmostEqual(offsets[1] - offsets[0], 72 * 0.8, delta=2)
 
+    def test_subset_order_and_text(self):
+        # Both runs introduce the same glyphs. Their subset codes must agree
+        # without changing the text or reassigning codes on the second page.
+        maps = []
+        for word in ("ZBACZA", "ABCZZA"):
+            html = ("<style>body{font-family:DejaVu Sans}</style>" + word +
+                    "<p style='page-break-before:always'>AZYXB</p>")
+            run("wkhtmltopdf", "-q", "-", self.pdf, data=html.encode())
+            text = run("pdftotext", self.pdf, "-").stdout.split()
+            self.assertEqual(text, [word.encode(), b"AZYXB"])
+            maps.append(re.findall(rb"beginbfrange(.*?)endbfrange", self.pdf.read_bytes(), re.S))
+        self.assertTrue(maps[0])
+        self.assertEqual(*maps)
+
+    @unittest.skipUnless(os.environ.get("WK_TEST_CJK"), "requires Noto Sans CJK")
+    def test_cjk_toc_text(self):
+        html = """<meta charset="utf-8"><style>body{font-family:'Noto Sans CJK SC'}</style>
+            <h1>中文标题</h1><p>大坝安全监测报告 水位 米</p>"""
+        run("wkhtmltopdf", "-q", "toc", "-", self.pdf, data=html.encode())
+        pages = run("pdftotext", self.pdf, "-").stdout.decode().split("\f")
+        self.assertIn("中文标题", "".join(pages[0].split()))
+        self.assertIn("中文标题大坝安全监测报告水位米", "".join(pages[1].split()))
+
     def test_outline(self):
         run("wkhtmltopdf", "-q", "-", self.pdf, data=b"<h1>Heading</h1>")
         pdf = self.pdf.read_bytes()

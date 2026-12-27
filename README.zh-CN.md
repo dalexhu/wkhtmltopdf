@@ -2,7 +2,7 @@
 
 [English](README.md) · **简体中文** · [反馈问题](https://github.com/dalexhu/wkhtmltopdf/issues/new/choose) · [贡献指南](CONTRIBUTING.md) · [安全政策](SECURITY.md)
 
-**当前为开发分支。** 可在 Debian 13 AMD64 或 ARM64 上[从源码构建 0.12.6.2](packaging/source/README.md)。下方下载链接和 Docker 示例仍对应已发布的兼容版。
+**当前为开发分支。** 可在 Debian 13、Ubuntu 24.04/26.04 或 AlmaLinux 9/10（AMD64 和 ARM64）上[从源码构建 0.12.6.2](packaging/source/README.md)。下方下载链接和 Docker 示例仍对应已发布的兼容版。
 
 [![Release](https://img.shields.io/github/v/release/dalexhu/wkhtmltopdf)](https://github.com/dalexhu/wkhtmltopdf/releases/latest)
 [![Docker pulls](https://img.shields.io/docker/pulls/dalexhu/wkhtmltopdf)](https://hub.docker.com/r/dalexhu/wkhtmltopdf)

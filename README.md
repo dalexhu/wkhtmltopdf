@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md) · [Open an issue](https://github.com/dalexhu/wkhtmltopdf/issues/new/choose) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
 
-**Development branch.** [Build 0.12.6.2 from source](packaging/source/README.md) on Debian 13 AMD64 or ARM64. The downloads and Docker examples below refer to the stable compatibility release.
+**Development branch.** [Build 0.12.6.2 from source](packaging/source/README.md) on Debian 13, Ubuntu 24.04/26.04 or AlmaLinux 9/10 (AMD64 and ARM64). The downloads and Docker examples below refer to the stable compatibility release.
 
 [![Release](https://img.shields.io/github/v/release/dalexhu/wkhtmltopdf)](https://github.com/dalexhu/wkhtmltopdf/releases/latest)
 [![Docker pulls](https://img.shields.io/docker/pulls/dalexhu/wkhtmltopdf)](https://hub.docker.com/r/dalexhu/wkhtmltopdf)

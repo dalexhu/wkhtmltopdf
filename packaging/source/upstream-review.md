@@ -1,0 +1,43 @@
+# Upstream review for 0.12.6.2
+
+Compared local `9dfb00f` with [master](https://github.com/wkhtmltopdf/wkhtmltopdf/tree/024b2b2) and [stable](https://github.com/wkhtmltopdf/wkhtmltopdf/tree/c61ecde). Stable is already an ancestor. Of 31 master-only commits, 11 touch src/. Six were already backported (see [build notes](README.md)), four are help fixes included here (`b077b28`, `5b26acc`, `ac9a713`, `ace5f97`), and `97b8bb8` requires macOS install-name testing. Leave upstream downloads, site content, legacy CI, version bump and submodule pointer changes out. Keep the fork's callback exports, URL filtering and legacy setting alias.
+
+The Qt pin `4b62911` combines the stable compiler fixes with the three rendering changes from wk_4.8.7. The 0.13 and merge-0.13 experiments concern Qt5 builds. Keep mingw-shared-build and plain-c-dll as Windows references. The 0.12.1.x branch predates the baseline.
+
+## Open pull requests
+
+Triage covers the [23 application PRs](https://github.com/wkhtmltopdf/wkhtmltopdf/pulls) and [five Qt PRs](https://github.com/wkhtmltopdf/qt/pulls) open at review time. Only cases with results below were run. Other entries are scope or source reviews.
+
+| Application PR | Decision |
+| --- | --- |
+| [3707](https://github.com/wkhtmltopdf/wkhtmltopdf/pull/3707) | Apply `11e245c`. The previous PDF and image setters rejected all three media policies. Test both round trips and actual PDF error reporting for a missing SVG. |
+| [5075](https://github.com/wkhtmltopdf/wkhtmltopdf/pull/5075) | Take the two null checks only. Omitting the optional status pointer crashed the old parser on invalid input. Test invalid policies and out-of-range ports with and without a status pointer. |
+| 3817, 4892, 5101 | Take remaining page-size and example wording from 3817. Skip broad capitalization churn and speculative diagnosis of late requests. |
+| 4301 | Two documents and two copies already produce ABAB and AABB. Add order checks, keep printer lifetime unchanged. |
+| 5273, 4412, 2957 | Test URL encoding, Unicode anchors and duplicate names together before changing lookup or DOM content. |
+| 5082, 5031, 5023 | Require failure-mode tests for network policies, denied replies and stdout fallback. A path permission check alone cannot prove a pipe will work. |
+| 5050 | Keep diagnostics off stdout to protect binary output. |
+| 5193, 3692, 4439, 3853, 5001, 4065 | Defer layout and numbering changes until multi-document cover, TOC, unit and page-count fixtures exist. |
+| 4629, 1848 | Require matching Qt forms support and PDF field validation. |
+| 4259, 2858 | Separate features or broad platform changes outside maintenance scope. |
+
+Qt 43 and 7 depend on the corresponding form work. Qt 47 needs independent review of character mapping and extraction. No Qt change was included.
+
+## Isolated experiments
+
+Debian 13 ARM64, GCC 12, Qt `4b62911`. Each variant was linked separately. Run the following in a Linux build container with Python 3.9+ and poppler-utils, passing paths to the baseline and experimental binaries. The probes use local inputs only. Timings are observations on one machine, not CI thresholds.
+
+~~~sh
+python3 packaging/source/probes.py event_loop "$base" "$hangs"
+python3 packaging/source/probes.py tables "$base" "$table"
+python3 packaging/source/probes.py images "$base" "$compress"
+~~~
+
+* [fix-hangs](https://github.com/wkhtmltopdf/wkhtmltopdf/commit/9fa4695) with the spelling of conversionDone updated. Both completed 20 conversions with a 200 ms delay. Median wall time went from 234 to 216 ms but CPU time rose from 29 to 211 ms. The polling loop consumes CPU during waits. No hang reproduced in this sample. Keep the blocking loop until a reproducer is available.
+* [Qt 36](https://github.com/wkhtmltopdf/qt/pull/36) at `483070d`, RenderTableSection.cpp only. The unrelated Canvas hunk does not apply. Baseline page starts were rows 1/10/19. The patch produced 1/4/13 for always on row 4 and 1/9/18 for avoid on row 10. Both retained all 21 rows. A final row spanning three rows caused SIGSEGV only with the patch. The new code dereferences row renderers without checking for empty grid entries. Keep the crash fixture in regression.py.
+* [Qt 28](https://github.com/wkhtmltopdf/qt/pull/28) at `2bc2c1c` needed std::min to compile. Three runs per 2560 × 1800 PNG, median CPU and peak RSS below. PDF lengths and SHA-256 of the 72 DPI raster matched across variants. The optimization changes buffer allocation and retry behavior. Test inputs above the 10 MiB compressed buffer boundary, grayscale, transparency and repeated images before adoption.
+
+| Image | CPU ms, base → patch | Peak RSS KiB, base → patch | PDF bytes |
+| --- | --- | --- | --- |
+| Solid | 79 → 80 | 70,860 → 73,908 | 14,998 |
+| Seeded noise | 246 → 122 | 116,028 → 107,920 | 5,043,400 |

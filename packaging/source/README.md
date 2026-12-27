@@ -1,8 +1,16 @@
-# Debian 13 source builds · Debian 13 源码构建
+# Linux source builds · Linux 源码构建
 
 **0.12.6.2 is a development build.** The [source workflow](../../.github/workflows/source.yml) builds patched Qt, WebKit, libwkhtmltox and both tools on native AMD64 and ARM64 runners. It retains test archives for seven days. It never publishes releases or Docker images.
 
 **0.12.6.2 仍在开发中。** [源码流水线](../../.github/workflows/source.yml)在原生 AMD64 和 ARM64 环境内编译带补丁的 Qt、WebKit、libwkhtmltox 和两个命令行工具。测试产物保留七天，不会发布正式版本或推送镜像。
+
+| Target · 目标 | Docker image · 镜像 | Package · 安装包 | Compiler · 编译器 |
+| --- | --- | --- | --- |
+| trixie | `debian:13` | DEB | GCC 12 |
+| noble | `ubuntu:24.04` | DEB | GCC 12 |
+| resolute | `ubuntu:26.04` | DEB | GCC 12 |
+| el9 | `almalinux:9` | RPM | GCC 11 |
+| el10 | `almalinux:10` | RPM | GCC 14 |
 
 ## Build locally · 本机构建
 
@@ -13,35 +21,46 @@ Run from a fresh clone on either architecture with Git and Docker installed. The
 ```sh
 git clone --branch source-0.12.6.2 --recurse-submodules https://github.com/dalexhu/wkhtmltopdf.git
 cd wkhtmltopdf
+image=debian:13  # Choose one image from the table above
+case "$image" in
+  almalinux:*) format=rpm; deps=deps-rpm ;;
+  *) format=deb; deps=deps ;;
+esac
 out=$(mktemp -d)
 docker run --rm -v "$PWD:/src:ro" -v "$PWD/qt:/src/qt" -v "$out:/build" \
-  -w /src -e JOBS=4 debian:13 bash -ec '
-    bash packaging/source/deps.sh
+  -w /src -e JOBS=4 -e format="$format" -e deps="$deps" "$image" bash -ec '
+    bash "packaging/source/$deps.sh"
     bash packaging/source/qt.sh
     bash packaging/source/app.sh
     bash packaging/source/check.sh
-    bash packaging/source/deb.sh
+    bash "packaging/source/$format.sh"
   '
 ls "$out/dist/usr/local/bin"
 docker run --rm -v "$PWD:/src:ro" -v "$out:/build:ro" -w /src \
-  debian:13 bash packaging/source/test-deb.sh
+  "$image" bash "packaging/source/test-$format.sh"
 ```
 
-The gitlink pins [dalexhu/qt](https://github.com/dalexhu/qt/tree/wk-0.12.6.2). CI downloads that commit as a tarball and verifies [its checksum](qt.sha256). When changing Qt, update both pins and start with an empty build directory. GCC 12 is selected for the legacy sources.
+The gitlink pins [dalexhu/qt](https://github.com/dalexhu/qt/tree/wk-0.12.6.2). CI downloads that commit as a tarball and verifies [its checksum](qt.sha256). When changing Qt, update both pins and start with an empty build directory.
 
-Qt 版本由 Git 子模块提交锁定。CI 下载该提交对应的源码包并校验 SHA-256。升级 Qt 时需同步更新子模块和校验值，并用空目录重建。旧版源码使用 GCC 12。
+Qt 版本由 Git 子模块提交锁定。CI 下载该提交对应的源码包并校验 SHA-256。升级 Qt 时需同步更新子模块和校验值，并用空目录重建。
 
-## Debian test packages · Debian 测试包
+## Test packages · 测试包
 
-The workflow uploads `deb-trixie-amd64` and `deb-trixie-arm64` after testing each package. Each artifact contains a DEB and its SHA-256 checksum. The DEB installs under `/usr`. It shares the `wkhtmltox` package name with the compatibility build and will replace it on upgrade. Use a fresh container for testing.
+After each successful installation test, download `<format>-<target>-<arch>` (e.g. `deb-noble-arm64` or `rpm-el10-amd64`) for the package and its SHA-256 checksum. The separate `source-<target>-<arch>` artifact contains a tarball of the compiled installation tree. Use a fresh container because the development package shares the name `wkhtmltox` with the compatibility build and can replace it.
 
-流水线分别验证两个架构的安装包，通过后上传 `deb-trixie-amd64` 和 `deb-trixie-arm64`，内含 DEB 和 SHA-256 校验文件。开发包安装到 `/usr`，与兼容版同名，升级会替换已安装的 `wkhtmltox`。请在全新容器中测试。
+安装测试通过后，下载对应的 `<格式>-<目标>-<架构>` 产物（如 `deb-noble-arm64`、`rpm-el10-amd64`）即可获得安装包和 SHA-256 校验文件。`source-<目标>-<架构>` 另含编译后的安装目录压缩包。开发包与兼容版同名，安装可能替换现有的 `wkhtmltox`，请在全新容器中测试。
 
 The final Docker command checks the checksum, installs the package without recommended extras, renders PDF and PNG, then installs test tools, runs the regression suite and C consumer, and purges the package.
 
 最后一条 Docker 命令先校验文件，仅安装必要依赖并生成 PDF 和 PNG，再安装测试工具、运行回归测试和 C 接口示例，最后卸载并检查文件清理情况。
 
 ## Backports · 移植记录
+
+[Upstream review and experiments · 上游筛选和对照实验](upstream-review.md)
+
+The C API accepts `load.mediaLoadErrorHandling` for PDF objects and `loadPage.mediaLoadErrorHandling` for image settings. Both default to `ignore` and accept `abort`, `skip` or `ignore`.
+
+C API 的 PDF 对象使用 `load.mediaLoadErrorHandling`，图片全局设置使用 `loadPage.mediaLoadErrorHandling`。两者均支持 `abort`、`skip`、`ignore`，默认值为 `ignore`。
 
 The [0.12.6.1 baseline](https://github.com/dalexhu/wkhtmltopdf/actions/runs/52007261013) uses Qt `c8a8473`. Each upstream change is tracked separately. The Qt fork keeps the stable branch compiler fixes.
 

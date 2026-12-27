@@ -36,3 +36,12 @@ file "$tmp/test.png" | grep 'PNG image'
 python3 packaging/source/regression.py
 gcc -Wall -Werror -I"$root/include" packaging/source/callbacks.c -L"$lib" -lwkhtmltox -o "$tmp/callbacks"
 timeout 30 "$tmp/callbacks"
+
+# Qt headers and static archives are only available in the build container.
+if [[ ${1:-} != --installed ]]; then
+  qt=${BUILD_DIR:-/build}/qt
+  g++ -Isrc/lib -I"$qt/include" -isystem "$qt/include/QtCore" -isystem "$qt/include/QtNetwork" \
+    packaging/source/loadsettings.cpp src/lib/loadsettings.cc \
+    "$qt/lib/libQtCore.a" -lz -lpthread -ldl -lrt -o "$tmp/parsers"
+  "$tmp/parsers"
+fi

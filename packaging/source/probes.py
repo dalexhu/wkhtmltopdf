@@ -4,10 +4,10 @@ import hashlib
 import os
 import random
 import re
-import resource
 import statistics
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 import zlib
@@ -67,35 +67,59 @@ def tables(binary, folder):
             print(rule, row, "rowspan" if span else "", "exit", exc.returncode)
 
 
-def images(binary, folder):
+def fixture(folder, case):
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
-    w, h = 2560, 1800
-    for noisy in (False, True):
-        rng = random.Random(3707)
-        data = b"".join(b"\0" + (rng.randbytes(w * 3) if noisy else b"\x20\x60\x90" * w)
-                        for _ in range(h))
-        (folder / "test.png").write_bytes(
-            b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(data)) + chunk(b"IEND", b""))
-        runs = [convert(binary, folder, '<img width="700" src="test.png">', 0,
-                        "--allow", folder, "--image-dpi", "600") for _ in range(3)]
+    w, h = (4096, 3072) if case == "large" else (2560, 1800)
+    rng = random.Random(3707)
+    alpha = case == "alpha"
+    def row():
+        if case == "solid":
+            return b"\x20\x60\x90" * w
+        if alpha:
+            return b"\x20\x60\x90\x80" * w
+        return rng.randbytes(w * 3)
+    data = b"".join(b"\0" + row() for _ in range(h))
+    (folder / "test.png").write_bytes(
+        b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6 if alpha else 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(data)) + chunk(b"IEND", b""))
+
+
+def images(binary, folder):
+    results = {}
+    for case in ("solid", "noise", "large", "grayscale", "alpha", "repeated"):
+        # Keep the fixture allocator's high-water mark out of the child RSS.
+        subprocess.run([sys.executable, __file__, "_fixture", str(folder), case], check=True)
+        options = ["--allow", folder, "--image-dpi", "1200" if case == "large" else "600"]
+        if case == "grayscale":
+            options.append("--grayscale")
+        html = '<img width="700" src="test.png">' * (3 if case == "repeated" else 1)
+        runs = [convert(binary, folder, html, 0, *options) for _ in range(3)]
         pdf = runs[-1][0]
         pixels = subprocess.check_output(["pdftoppm", "-r", "72", pdf])
-        print("noise" if noisy else "solid", "PDF bytes", pdf.stat().st_size,
+        results[case] = pdf.stat().st_size, hashlib.sha256(pixels).digest()
+        print(case, "PDF bytes", pdf.stat().st_size,
               "median CPU seconds / peak KiB", *(round(statistics.median(r[i] for r in runs), 3)
                                                  for i in (2, 3)),
-              "raster", hashlib.sha256(pixels).hexdigest()[:16])
+              "raster", results[case][1].hex()[:16])
+    return results
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["_fixture"]:
+        fixture(Path(sys.argv[2]), sys.argv[3])
+        sys.exit()
     parser = argparse.ArgumentParser(description=__doc__)
     probes = {"event_loop": event_loop, "tables": tables, "images": images}
     parser.add_argument("probe", choices=probes)
     parser.add_argument("binaries", nargs="+")
     args = parser.parse_args()
+    reference = None
     for path in args.binaries:
         print(path, flush=True)
         with tempfile.TemporaryDirectory() as tmp:
-            probes[args.probe](path, Path(tmp))
+            results = probes[args.probe](path, Path(tmp))
+            if reference is not None and reference != results:
+                raise SystemExit("PDF length or raster mismatch: " + path)
+            reference = results

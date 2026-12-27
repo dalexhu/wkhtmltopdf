@@ -27,7 +27,10 @@ case "$image" in
   *) format=deb; deps=deps ;;
 esac
 out=$(mktemp -d)
-docker run --rm -v "$PWD:/src:ro" -v "$PWD/qt:/src/qt" -v "$out:/build" \
+mkdir "$out/qt-src"
+git -C qt archive HEAD | tar xf - -C "$out/qt-src"
+(cd "$out/qt-src" && git apply -) < packaging/source/qt.rendering.patch
+docker run --rm -v "$PWD:/src:ro" -v "$out/qt-src:/src/qt" -v "$out:/build" \
   -w /src -e JOBS=4 -e format="$format" -e deps="$deps" "$image" bash -ec '
     bash "packaging/source/$deps.sh"
     bash packaging/source/qt.sh
@@ -43,6 +46,10 @@ docker run --rm -v "$PWD:/src:ro" -v "$out:/build:ro" -w /src \
 The gitlink pins [dalexhu/qt](https://github.com/dalexhu/qt/tree/wk-0.12.6.2). CI downloads that commit as a tarball and verifies [its checksum](qt.sha256). When changing Qt, update both pins and start with an empty build directory.
 
 Qt 版本由 Git 子模块提交锁定。CI 下载该提交对应的源码包并校验 SHA-256。升级 Qt 时需同步更新子模块和校验值，并用空目录重建。
+
+The [rendering patch](qt.rendering.patch) applies to the verified Qt source before compilation. It handles forced and avoided table-row breaks and limits trial compression to candidates smaller than the current best image. Build in a fresh directory when changing it.
+
+[渲染补丁](qt.rendering.patch)在编译前应用于校验后的 Qt 源码副本，支持表格行强制分页与避免分页，并限制图片试压缩的缓冲区大小。更新补丁后请使用新的构建目录。
 
 ## Test packages · 测试包
 

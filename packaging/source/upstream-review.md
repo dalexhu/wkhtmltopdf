@@ -41,3 +41,18 @@ python3 packaging/source/probes.py images "$base" "$compress"
 | --- | --- | --- | --- |
 | Solid | 79 → 80 | 70,860 → 73,908 | 14,998 |
 | Seeded noise | 246 → 122 | 116,028 → 107,920 | 5,043,400 |
+
+## Follow-up on Qt 36 and 28
+
+The [local patch](qt.rendering.patch) replaces the experimental hunks without changing the Qt gitlink. The row layout treats implicit rows as group boundaries. An avoid group that cannot fit on a page falls back to ordinary pagination. The Debian 13 ARM64 comparison retained all 21 rows for the normal, forced, avoided and trailing-span cases. The patched page starts were respectively 1/10/19, 1/4/13, 1/9/18 and 1/10/19. The regression suite also exercises chained and oversized groups.
+
+Image selection only needs to know if deflate beats the current best size. The trial buffer now uses the lesser of compressBound and the current best minus one. Output compression remains unchanged. Fixture generation runs separately from measurement. Across three local runs per input, PDF lengths and 72 DPI raster hashes matched the unmodified build. Results are machine-specific.
+
+| PNG | Median CPU ms, base → patched | Median peak RSS KiB, base → patched |
+| --- | --- | --- |
+| Solid | 79 → 79 | 70,840 → 70,692 |
+| Seeded noise | 244 → 122 | 116,432 → 107,876 |
+| Noise 4096 × 3072 | 643 → 315 | 249,948 → 226,376 |
+| Grayscale output | 182 → 185 | 93,288 → 93,088 |
+| Alpha | 99 → 99 | 75,568 → 75,156 |
+| Repeated | 241 → 123 | 115,980 → 107,820 |

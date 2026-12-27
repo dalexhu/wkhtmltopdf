@@ -1,0 +1,112 @@
+--- a/src/3rdparty/webkit/Source/WebCore/rendering/RenderTableSection.cpp
++++ b/src/3rdparty/webkit/Source/WebCore/rendering/RenderTableSection.cpp
+@@ -508,6 +508,7 @@
+         LayoutState* layoutState = view()->layoutState();
+         int pageLogicalHeight = layoutState->m_pageLogicalHeight;
+         int pageOffset = 0;
++        int groupStart = 0;
+ 
+         for (int r = 0; r < totalRows; ++r) {
+             m_rowPos[r] += pageOffset;
+@@ -530,11 +531,29 @@
+                 }
+             }
+             int requiredHeight = max(logicalRowHeights[r], rowRequiredHeight);
+-            if (requiredHeight >= availableHeight && requiredHeight < pageLogicalHeight) {
+-                pageOffset += remainingLogicalHeight + headHeight;
+-                if (requiredHeight > availableHeight) {
+-                    m_rowPos[r] += remainingLogicalHeight + headHeight;
++            // A trailing rowspan may create grid rows without a renderer.
++            // Never join an avoid group across an implicit row or a page.
++            bool avoid = rowRenderer && rowRenderer->style()->pageBreakBefore() == PBAVOID;
++            int usedHeight = pageLogicalHeight - remainingLogicalHeight;
++            if (!avoid || !r || !m_grid[r - 1].rowRenderer || m_rowPos[r] - m_rowPos[groupStart] > usedHeight)
++                groupStart = r;
++
++            bool force = rowRenderer && rowRenderer->style()->pageBreakBefore() == PBALWAYS
++                && usedHeight > headHeight;
++            if (force || (requiredHeight >= availableHeight && requiredHeight < pageLogicalHeight)) {
++                if (!force && requiredHeight == availableHeight) {
++                    // The row fits exactly. Only subsequent rows need the offset.
++                    pageOffset += remainingLogicalHeight + headHeight;
++                    groupStart = r + 1;
++                    continue;
+                 }
++                int preceding = m_rowPos[r] - m_rowPos[groupStart];
++                if (preceding > pageLogicalHeight - headHeight - footHeight - vspacing - requiredHeight)
++                    groupStart = r;
++                int shift = remainingLogicalHeight + headHeight + m_rowPos[r] - m_rowPos[groupStart];
++                for (int i = groupStart; i <= r; ++i)
++                    m_rowPos[i] += shift;
++                pageOffset += shift;
+             }
+         }
+         m_rowPos[totalRows] += pageOffset;
+--- a/src/gui/painting/qprintengine_pdf.cpp
++++ b/src/gui/painting/qprintengine_pdf.cpp
+@@ -58,6 +58,7 @@
+ #include <math.h>
+ #ifndef QT_NO_COMPRESS
+ #include <zlib.h>
++#include <QtCore/qscopedpointer.h>
+ #endif
+ 
+ #if defined(Q_OS_WINCE)
+@@ -841,6 +842,19 @@
+ 
+ 
+ 
++// Only measure candidates that can beat the current representation.
++// A full output buffer means the candidate cannot win, even on a tie.
++static uLongf smallerDeflateSize(const QByteArray &data, uLongf target)
++{
++    if (target <= 1)
++        return target;
++    uLongf size = qMin<uLongf>(::compressBound(data.size()), target - 1);
++    QScopedArrayPointer<Bytef> buffer(new Bytef[size]);
++    if (::compress(buffer.data(), &size, reinterpret_cast<const Bytef *>(data.constData()), data.size()) != Z_OK)
++        return target;
++    return size;
++}
++
+ /*!
+  * Adds an image to the pdf and return the pdf-object id. Returns -1 if adding the image failed.
+  */
+@@ -915,33 +929,25 @@
+         if (noneScaled && noneScaled->rect() != image.rect()) {
+             QByteArray imageData2;
+             convertImage(*noneScaled, imageData2);
+-            uLongf len = imageData2.size();
+-            uLongf destLen = len + len/100 + 13; // zlib requirement
+-            Bytef* dest = new Bytef[destLen];
+-            if (Z_OK == ::compress(dest, &destLen, (const Bytef*) imageData2.data(), (uLongf)len) &&
+-                (uLongf)destLen < target) {
++            uLongf destLen = smallerDeflateSize(imageData2, target);
++            if (destLen < target) {
+                 imageData=imageData2;
+                 target=destLen;
+                 dct=false;
+                 uns=true;
+             }
+-            delete[] dest;
+         }
+ 
+         {
+             QByteArray imageData2;
+             convertImage(image, imageData2);
+-            uLongf len = imageData2.size();
+-            uLongf destLen = len + len/100 + 13; // zlib requirement
+-            Bytef* dest = new Bytef[destLen];
+-            if (Z_OK == ::compress(dest, &destLen, (const Bytef*) imageData2.data(), (uLongf)len) &&
+-                (uLongf)destLen < target) {
++            uLongf destLen = smallerDeflateSize(imageData2, target);
++            if (destLen < target) {
+                 imageData=imageData2;
+                 target=destLen;
+                 dct=false;
+                 uns=false;
+             }
+-            delete[] dest;
+         }
+ 
+ 

@@ -73,18 +73,35 @@ class Regression(unittest.TestCase):
             self.assertEqual([re.findall(rb"Report ([AB])", p) for p in pages if p.strip()],
                              [[bytes([ch])] for ch in order])
 
-    def test_trailing_rowspan(self):
-        # The final span extends beyond the explicit rows. WebKit can have
-        # grid entries without a row renderer when paginating this table.
+    def table_pages(self, rules, span=False):
         html = "<style>body{margin:0}table{border-collapse:collapse}td{height:40px}</style><table>"
-        html += "".join(f"<tr><td>R{i:02}</td></tr>" for i in range(1, 21))
-        html += '<tr><td rowspan="3">R21</td></tr></table>'
-        run("wkhtmltopdf", "-q", "--page-height", "100mm", "--page-width", "90mm",
-            "-", self.pdf, data=html.encode())
+        for i in range(1, 22):
+            extra = ' rowspan="3"' if span and i == 21 else ""
+            rule = rules.get(i, "auto")
+            html += f'<tr style="page-break-before:{rule}"><td{extra}>R{i:02}</td></tr>'
+        run("wkhtmltopdf", "-q", "--javascript-delay", "0", "--page-height", "100mm",
+            "--page-width", "90mm", "-", self.pdf, data=(html + "</table>").encode())
         text = run("pdftotext", self.pdf, "-").stdout
-        self.assertGreater(len([p for p in text.split(b"\f") if p.strip()]), 1)
-        self.assertEqual(re.findall(rb"R[0-9]+", text),
-                         [f"R{i:02}".encode() for i in range(1, 22)])
+        pages = [[int(n) for n in re.findall(rb"R([0-9]+)", p)]
+                 for p in text.rstrip(b"\f").split(b"\f")]
+        self.assertGreater(len(pages), 1)
+        self.assertTrue(all(pages), pages)
+        self.assertEqual(sum(pages, []), list(range(1, 22)))
+        return pages
+
+    def test_trailing_rowspan(self):
+        # An implicit grid row can lack a RenderTableRow.
+        self.assertEqual(self.table_pages({}, span=True), self.table_pages({}))
+
+    def test_table_breaks(self):
+        normal = self.table_pages({})
+        boundary = normal[1][0]
+        self.assertEqual(self.table_pages({4: "always"}, span=True)[1][0], 4)
+        self.assertEqual(self.table_pages({boundary: "avoid"})[1][:2],
+                         [boundary - 1, boundary])
+        chain = {boundary - 1: "avoid", boundary: "avoid"}
+        self.assertEqual(self.table_pages(chain)[1][:3], [boundary - 2, boundary - 1, boundary])
+        self.table_pages({n: "avoid" for n in range(2, 22)})
 
     def test_header(self):
         header = self.dir / "header.html"
@@ -105,6 +122,23 @@ class Regression(unittest.TestCase):
         pdf = self.pdf.read_bytes()
         self.assertTrue(re.search(rb"\[\d+ 0 R /XYZ", pdf), "missing page reference")
         self.assertNotRegex(pdf, rb"\[\d+ /XYZ")
+
+    def test_repeated_image(self):
+        image = self.dir / "red.png"
+        image.write_bytes(png())
+        html = '<img src="red.png"><img src="red.png">'
+        page = self.dir / "images.html"
+        page.write_text(html)
+        for flags in ([], ["--grayscale"]):
+            run("wkhtmltopdf", "-q", "--allow", self.dir, *flags, page, self.pdf)
+            raster = run("pdftoppm", "-r", "96", self.pdf).stdout
+            self.assertTrue(raster.startswith(b"P6"))
+            pixels = raster.split(b"\n", 3)[3]
+            if flags:
+                self.assertGreater(sum(1 for r, g, b in struct.iter_unpack("BBB", pixels)
+                                       if r == g == b and 0 < r < 200), 2500)
+            else:
+                self.assertGreater(pixels.count(b"\xff\x00\x00"), 2500)
 
     def test_print_media(self):
         origin = self.server()

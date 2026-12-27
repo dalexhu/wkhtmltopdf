@@ -36,10 +36,7 @@ jobs:
         run: |
           sha=$(git rev-parse HEAD:qt)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          mkdir -p build/qt qt
-          curl --retry 3 -fsSL "https://codeload.github.com/dalexhu/qt/tar.gz/$sha" -o build/qt.tar.gz
-          sha256sum -c packaging/source/qt.sha256
-          tar xzf build/qt.tar.gz --strip-components=1 -C qt
+          bash packaging/source/prepare-qt.sh
       - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         id: cache
         with:

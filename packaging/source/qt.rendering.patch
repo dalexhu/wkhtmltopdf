@@ -8,7 +8,7 @@
  
          for (int r = 0; r < totalRows; ++r) {
              m_rowPos[r] += pageOffset;
-@@ -530,11 +531,29 @@
+@@ -530,11 +531,30 @@
                  }
              }
              int requiredHeight = max(logicalRowHeights[r], rowRequiredHeight);
@@ -27,8 +27,9 @@
 +                && usedHeight > headHeight;
 +            if (force || (requiredHeight >= availableHeight && requiredHeight < pageLogicalHeight)) {
 +                if (!force && requiredHeight == availableHeight) {
-+                    // The row fits exactly. Only subsequent rows need the offset.
-+                    pageOffset += remainingLogicalHeight + headHeight;
++                    // The final row fits. Do not reserve space for a nonexistent next row.
++                    if (r + 1 < totalRows)
++                        pageOffset += remainingLogicalHeight + headHeight;
 +                    groupStart = r + 1;
 +                    continue;
                  }
@@ -124,3 +125,31 @@
 +    Strong<JSPropertyNameIterator> protect(exec->globalData(), this);
      PropertyNameArrayData::PropertyNameVector& propertyNameVector = propertyNameArrayData->propertyNameVector();
      for (size_t i = 0; i < m_jsStringsSize; ++i)
+--- a/src/3rdparty/webkit/Source/WebCore/page/PrintContext.cpp
++++ b/src/3rdparty/webkit/Source/WebCore/page/PrintContext.cpp
+@@ -26,2 +26,3 @@
+ #include "FrameView.h"
++#include "HTMLBodyElement.h"
+ #include "RenderLayer.h"
+@@ -163,2 +164,21 @@
+     unsigned pageCount = ceilf((float)docLogicalHeight / pageLogicalHeight);
++    // A bottom margin alone must not open a new sheet. Only trim a
++    // plain document in normal flow, never a page with body overflow.
++    if (pageCount > 1 && isHorizontal && !view->style()->isFlippedBlocksWritingMode()
++        && !docRect.y() && m_frame->document()->body()
++        && (!view->positionedObjects() || view->positionedObjects()->isEmpty())) {
++        RenderObject* renderer = m_frame->document()->body()->renderer();
++        if (renderer && renderer->isBox() && !renderer->hasLayer() && !renderer->nextSibling()
++            && renderer->parent()->isRoot() && renderer->parent()->isBox()) {
++            RenderBox* body = toRenderBox(renderer);
++            RenderBox* root = toRenderBox(renderer->parent());
++            int bottom = body->y() + body->height();
++            if (!root->y() && !root->hasTransform() && !root->borderBottom() && !root->paddingBottom()
++                && root->height() == docLogicalHeight && body->marginBottom() < pageLogicalHeight
++                && body->marginBottom() == docLogicalHeight - bottom
++                && bottom <= static_cast<int>(pageCount - 1) * pageLogicalHeight
++                && body->maxYLayoutOverflow() <= body->height() && body->visualOverflowRect().maxY() <= body->height())
++                --pageCount;
++        }
++    }
+     for (unsigned i = 0; i < pageCount; ++i) {

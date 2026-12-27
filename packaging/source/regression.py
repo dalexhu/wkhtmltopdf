@@ -117,6 +117,40 @@ class Regression(unittest.TestCase):
         self.assertEqual(sum(pages, []), list(range(1, 22)))
         return pages
 
+    def square_pages(self, html):
+        run("wkhtmltopdf", "-q", "--javascript-delay", "0", "--page-height", "100mm",
+            "--page-width", "100mm", "-T", "0", "-B", "0", "-L", "0", "-R", "0",
+            "-", self.pdf, data=html.encode())
+        text = run("pdftotext", self.pdf, "-").stdout
+        return [page.split() for page in text.split(b"\f")[:-1]]
+
+    def test_exact_fit_table(self):
+        # At the default print scale a 100 mm page holds 471 CSS pixels.
+        for height, following, expected in (
+            (370, "", [[b"start", b"end"]]),
+            (371, "", [[b"start", b"end"]]),
+            (372, "", [[b"start"], [b"end"]]),
+            (371, "<tr><td>after</td></tr>", [[b"start", b"end"], [b"after"]]),
+        ):
+            with self.subTest(height=height, following=bool(following)):
+                html = ("<style>*{margin:0;padding:0;border:0}table{border-spacing:0}</style>"
+                        "<table><tr><td style='height:100px'>start</td></tr>"
+                        f"<tr><td style='height:{height}px'>end</td></tr>{following}</table>")
+                self.assertEqual(self.square_pages(html), expected)
+
+    def test_bottom_margin_pagination(self):
+        # The final eight pixels of body margin would spill onto page two.
+        for extra, expected in (
+            ("", [[b"start"]]),
+            ("<div style='page-break-before:always'>last</div>", [[b"start"], [b"last"]]),
+            ("<div style='position:absolute;top:473px'>last</div>", [[b"start"], [b"last"]]),
+            ("<div style='height:12px;background:red'></div>", [[b"start"], []]),
+        ):
+            with self.subTest(extra=extra):
+                html = ("<style>body{margin:0 0 8px}</style><body>"
+                        f"<div style='height:466px'>start</div>{extra}</body>")
+                self.assertEqual(self.square_pages(html), expected)
+
     def test_trailing_rowspan(self):
         # An implicit grid row can lack a RenderTableRow.
         self.assertEqual(self.table_pages({}, span=True), self.table_pages({}))

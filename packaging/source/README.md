@@ -1,4 +1,4 @@
-# Linux source builds · Linux 源码构建
+# Source builds · 源码构建
 
 **0.12.6.2 is a development build.** The [source workflow](../../.github/workflows/source.yml) builds patched Qt, WebKit, libwkhtmltox and both tools on native AMD64 and ARM64 runners. It retains test archives for seven days. It never publishes releases or Docker images.
 
@@ -12,7 +12,7 @@
 | el9 | `almalinux:9` | RPM | GCC 11 |
 | el10 | `almalinux:10` | RPM | GCC 14 |
 
-## Build locally · 本机构建
+## Build Linux packages locally · 本机构建 Linux 安装包
 
 Run from a fresh clone on either architecture with Git and Docker installed. The build uses a disposable container and a fresh build directory. Allow network access for source and package downloads. Regression fixtures use temporary files and a loopback HTTP server.
 
@@ -60,6 +60,23 @@ After each successful installation test, download `<format>-<target>-<arch>` (e.
 The final Docker command checks the checksum, installs the package without recommended extras, renders PDF and PNG, then installs test tools, runs the regression suite and C consumer, and purges the package.
 
 最后一条 Docker 命令先校验文件，仅安装必要依赖并生成 PDF 和 PNG，再安装测试工具、运行回归测试和 C 接口示例，最后卸载并检查文件清理情况。
+
+## Windows x64
+
+The [Windows workflow](../../.github/workflows/windows-source.yml) cross-compiles OpenSSL, Qt, WebKit, both tools and the DLL with MinGW-w64 in Debian 12. A Windows Server 2025 job unpacks the portable ZIP, checks the PE architecture and C exports, exercises both media settings, and renders a two-document PDF, a table with a forced page break and trailing rowspan, and a PNG. Download `source-windows-x64` for the tested ZIP and SHA-256 file. The intermediate `windows-cross` artifact is unverified. This job does not publish a release.
+
+[Windows 流水线](../../.github/workflows/windows-source.yml)在 Debian 12 上利用 MinGW-w64 交叉编译 OpenSSL、Qt、WebKit、两个命令行工具和 DLL。Windows Server 2025 运行器解压便携包，检查 x64 架构及 C 导出符号，验证两个媒体错误设置、多文档 PDF、跨行分页和 PNG。请下载验证后的 `source-windows-x64`（ZIP 和 SHA-256），`windows-cross` 是测试前的中间产物。此任务不发布正式版本。
+
+From a fresh checkout without submodules on Linux, use the following commands. Always start with an empty build directory. The Windows build writes into the disposable Qt tree.
+
+在 Linux 上使用未初始化子模块的全新工作副本，执行以下命令。每次使用空的构建目录，Windows 构建会修改临时 Qt 源码。
+
+~~~sh
+bash packaging/source/prepare-qt.sh
+docker run --rm -v "$PWD:/src:ro" -v "$PWD/qt:/src/qt" -v "$PWD/build:/build" \
+  -w /src -e JOBS=4 debian:12 bash packaging/source/windows-cross.sh
+ls build/dist/usr/local/bin
+~~~
 
 ## Backports · 移植记录
 

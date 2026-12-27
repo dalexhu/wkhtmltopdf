@@ -110,3 +110,17 @@
          }
  
  
+--- a/src/3rdparty/webkit/Source/JavaScriptCore/runtime/JSPropertyNameIterator.cpp
++++ b/src/3rdparty/webkit/Source/JavaScriptCore/runtime/JSPropertyNameIterator.cpp
+@@ -32,2 +32,3 @@
+ #include "JSGlobalObject.h"
++#include "Strong.h"
+
+@@ -44,4 +45,7 @@
+     , m_jsStrings(adoptArrayPtr(new WriteBarrier<Unknown>[m_jsStringsSize]))
+ {
++    // Creating the property strings can trigger a collection before the
++    // interpreter has stored this iterator in its register file.
++    Strong<JSPropertyNameIterator> protect(exec->globalData(), this);
+     PropertyNameArrayData::PropertyNameVector& propertyNameVector = propertyNameArrayData->propertyNameVector();
+     for (size_t i = 0; i < m_jsStringsSize; ++i)

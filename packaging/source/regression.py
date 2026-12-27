@@ -73,6 +73,34 @@ class Regression(unittest.TestCase):
             self.assertEqual([re.findall(rb"Report ([AB])", p) for p in pages if p.strip()],
                              [[bytes([ch])] for ch in order])
 
+    def test_nested_property_iteration(self):
+        # Clone paths as a signature renderer does. Check every coordinate so
+        # skipping the rest of an enumeration cannot silently pass this test.
+        html = b"""<!doctype html><body>pending<script>
+        function copy(value) {
+            if (typeof value !== 'object') return value;
+            var result = [];
+            for (var key in value)
+                result[key] = copy(value[key]);
+            return result;
+        }
+        window.onload = function () {
+            for (var round = 0; round < 3; ++round) {
+                var points = [];
+                for (var i = 0; i < 80000; ++i)
+                    points.push(['L', i, i % 13]);
+                var clone = copy(points);
+                if (clone.length !== points.length) return;
+                for (var j = 0; j < clone.length; ++j)
+                    if (!clone[j] || clone[j][0] !== 'L' ||
+                        clone[j][1] !== j || clone[j][2] !== j % 13) return;
+            }
+            document.body.innerHTML = 'ITERATION-PASS';
+        };
+        </script>"""
+        run("wkhtmltopdf", "-q", "-", self.pdf, data=html)
+        self.assertEqual(run("pdftotext", self.pdf, "-").stdout.strip(), b"ITERATION-PASS")
+
     def table_pages(self, rules, span=False):
         html = "<style>body{margin:0}table{border-collapse:collapse}td{height:40px}</style><table>"
         for i in range(1, 22):

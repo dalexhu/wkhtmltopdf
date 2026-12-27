@@ -224,6 +224,54 @@ class Regression(unittest.TestCase):
             self.assertNotIn(b"ProtocolUnknownError", result.stderr)
             self.assertNotIn(b"/Subtype /Image", self.pdf.read_bytes())
 
+    def test_link_targets(self):
+        source = self.dir / "links.html"
+        source.write_text("""<meta charset="utf-8">
+            <a href="#中文">raw</a><a href="#%E4%B8%AD%E6%96%87">encoded</a>
+            <a href="#x%22y">quote</a><a href="#dup">duplicate</a>
+            <a href="https://example.org/a%2Fb?q=a%26b">external</a>
+            <a name="dup">earlier</a><h1 style="page-break-before:always" id="中文">chapter</h1>
+            <p id='x"y'>quoted</p><p id="dup">later</p>""", encoding="utf-8")
+        run("wkhtmltopdf", "-q", "--no-outline", source, self.pdf)
+        pdf = self.pdf.read_bytes()
+        self.assertEqual(pdf.count(b"/Dest /"), 4)
+        self.assertIn(b"/URI (https://example.org/a%2Fb?q=a%26b)", pdf)
+        dests = [row for row in run("pdfinfo", "-dests", self.pdf).stdout.splitlines()
+                 if b"links.html#" in row]
+        self.assertEqual(len(dests), 3)
+        self.assertTrue(all(row.split()[0] == b"2" for row in dests), dests)
+
+    def test_toc_destinations(self):
+        html = '<meta charset="utf-8"><h1>Résumé</h1><h2 style="page-break-before:always">Chapter</h2>'
+        run("wkhtmltopdf", "-q", "toc", "-", self.pdf, data=html.encode())
+        pages = run("pdftotext", self.pdf, "-").stdout.decode().split("\f")
+        self.assertIn("Résumé", pages[0])
+        self.assertIn("Chapter", pages[0])
+        targets = run("pdfinfo", "-dests", self.pdf).stdout
+        links = re.findall(rb"^/Dest /(__WKANCHOR_\d+)", self.pdf.read_bytes(), re.M)
+        destinations = {name: int(page) for page, name in
+                        re.findall(rb'^\s*(\d+) .*?"(__WKANCHOR_\d+)"', targets, re.M)}
+        self.assertTrue({2, 3}.issubset({destinations[name] for name in links}))
+
+    def test_cross_document_fragments(self):
+        source = self.dir / "first.html"
+        target = self.dir / "cross file.html"
+        source.write_text("""<meta charset="utf-8">
+            <a href="cross%20file.html#章一">one</a>
+            <a href="cross%20file.html#%E6%97%A7%E5%90%8D">two</a>
+            <a href="cross%20file.html#100%2525">three</a>
+            <a href="cross%20file.html#a%20b">four</a>""", encoding="utf-8")
+        target.write_text("""<meta charset="utf-8"><p id="章一">first</p>
+            <div style="page-break-before:always"><a name="旧名">legacy</a>
+            <p id="100%25">percent</p><p id="a b">space</p></div>""", encoding="utf-8")
+        run("wkhtmltopdf", "-q", source, target, self.pdf)
+        self.assertEqual(self.pdf.read_bytes().count(b"/Dest /"), 4)
+        dests = run("pdfinfo", "-dests", self.pdf).stdout
+        self.assertEqual(sorted(row.split()[0] for row in dests.splitlines()
+                                if b"cross%20file.html#" in row), [b"2", b"3", b"3", b"3"])
+        run("wkhtmltopdf", "-q", "--disable-internal-links", source, target, self.pdf)
+        self.assertNotIn(b"/Dest /", self.pdf.read_bytes())
+
     @unittest.skipUnless(os.environ.get("WK_TEST_CJK"), "requires Noto Sans CJK")
     def test_cjk_toc_text(self):
         html = """<meta charset="utf-8"><style>body{font-family:'Noto Sans CJK SC'}</style>

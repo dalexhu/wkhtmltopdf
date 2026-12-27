@@ -55,6 +55,7 @@ public:
 
 #ifdef __EXTENSIVE_WKHTMLTOPDF_QT_HACK__
 	QHash<QString, QWebElement> anchors;
+	QHash<QString, QWebElement> linkTargets;
 	QVector< QPair<QWebElement,QString> > localLinks;
 	QVector< QPair<QWebElement,QString> > externalLinks;
     // height length to reserve for header when printing page
@@ -78,6 +79,7 @@ public:
 	void clear() {
 #ifdef __EXTENSIVE_WKHTMLTOPDF_QT_HACK__
 		anchors.clear();
+		linkTargets.clear();
 		localLinks.clear();
 		externalLinks.clear();
 		if (web_printer != 0)

@@ -566,30 +566,26 @@ void PdfConverterPrivate::findLinks(QWebFrame * frame, QVector<QPair<QWebElement
 		if (h.startsWith("__WKANCHOR_")) {
 			local.push_back( qMakePair(elm, h) );
 		} else {
-			QUrl href(h);
+			QUrl href = QUrl::fromEncoded(h.toUtf8());
 			if (href.isEmpty()) continue;
 			href=frame->baseUrl().resolved(href);
-			QString key = QUrl::fromPercentEncoding(href.toString(QUrl::RemoveFragment).toLocal8Bit());
+			QString key = QString::fromLatin1(href.toEncoded(QUrl::RemoveFragment));
 			if (urlToPageObj.contains(key)) {
 				if (ulocal) {
 					PageObject * p = urlToPageObj[key];
 					QWebElement e;
-					if (!href.hasFragment())
+					if (href.fragment().isEmpty())
 						e = p->page->mainFrame()->findFirstElement("body");
-					else {
-						e = p->page->mainFrame()->findFirstElement("a[name=\""+href.fragment()+"\"]");
-						if (e.isNull())
-							e = p->page->mainFrame()->findFirstElement("*[id=\""+href.fragment()+"\"]");
-						if (e.isNull())
-							e = p->page->mainFrame()->findFirstElement("*[name=\""+href.fragment()+"\"]");
-					}
+					else
+						e = p->linkTargets.value(href.fragment());
 					if (!e.isNull()) {
-						p->anchors[href.toString()] = e;
-						local.push_back( qMakePair(elm, href.toString()) );
+						const QString destination = QString::fromLatin1(href.toEncoded());
+						p->anchors[destination] = e;
+						local.push_back(qMakePair(elm, destination));
 					}
 				}
 			} else if (uexternal) {
-				external.push_back( qMakePair(elm, settings.resolveRelativeLinks ? href.toString() : h) );
+				external.push_back( qMakePair(elm, settings.resolveRelativeLinks ? QString::fromLatin1(href.toEncoded()) : h) );
 			}
 		}
 	}
@@ -680,7 +676,7 @@ void PdfConverterPrivate::endPage(PageObject & object, bool hasHeaderFooter, int
 		}
 		foreach (const p_t & p, external) {
 			QRectF r = wp.elementLocation(p.first).second;
-			painter->addHyperlink(r, QUrl(p.second));
+			painter->addHyperlink(r, QUrl::fromEncoded(p.second.toUtf8()));
 		}
 		wp.spoolPage(1);
         // restore margins
@@ -713,7 +709,7 @@ void PdfConverterPrivate::endPage(PageObject & object, bool hasHeaderFooter, int
 		}
 		foreach (const p_t & p, external) {
 			QRectF r = wp.elementLocation(p.first).second;
-			painter->addHyperlink(r, QUrl(p.second));
+			painter->addHyperlink(r, QUrl::fromEncoded(p.second.toUtf8()));
 		}
 		wp.spoolPage(1);
         // restore margins
@@ -768,11 +764,26 @@ void PdfConverterPrivate::tocLoaded(bool ok) {
 		currentPhase = 3;
 		emit out.phaseChanged();
 
-		QHash<QString, int> urlToDoc;
 		for (int d=0; d < objects.size(); ++d) {
 			if (!objects[d].loaderObject || objects[d].loaderObject->skip) continue;
 			if (objects[d].settings.isTableOfContent) continue;
-			urlToPageObj[ QUrl::fromPercentEncoding(objects[d].page->mainFrame()->url().toString(QUrl::RemoveFragment).toLocal8Bit()) ] = &objects[d];
+			QWebFrame *target = objects[d].page->mainFrame();
+			urlToPageObj[QString::fromLatin1(target->url().toEncoded(QUrl::RemoveFragment))] = &objects[d];
+			// Exact attribute comparisons handle quotes and Unicode without constructing CSS.
+			// Prefer the first id, then a named anchor, then legacy named elements.
+			QHash<QString, QWebElement> &targets = objects[d].linkTargets;
+			foreach (const QWebElement &element, target->findAllElements("[id]")) {
+				const QString id = element.attribute("id");
+				if (!id.isEmpty() && !targets.contains(id))
+					targets.insert(id, element);
+			}
+			foreach (const QString &selector, QStringList() << "a[name]" << "[name]") {
+				foreach (const QWebElement &element, target->findAllElements(selector)) {
+					const QString name = element.attribute("name");
+					if (!name.isEmpty() && !targets.contains(name))
+						targets.insert(name, element);
+				}
+			}
 		}
 
 		for (int d=0; d < objects.size(); ++d) {
@@ -871,7 +882,7 @@ void PdfConverterPrivate::spoolPage(int page) {
 	for (QVector< QPair<QWebElement,QString> >::iterator i=pageExternalLinks[page+1].begin();
 		 i != pageExternalLinks[page+1].end(); ++i) {
 		QRectF r = webPrinter->elementLocation(i->first).second;
-		painter->addHyperlink(r, QUrl(i->second));
+		painter->addHyperlink(r, QUrl::fromEncoded(i->second.toUtf8()));
 	}
 	endPage(objects[currentObject], pageHasHeaderFooter, page, pageNumber);
 	actualPage++;

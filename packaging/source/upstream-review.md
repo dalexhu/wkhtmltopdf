@@ -56,3 +56,10 @@ Image selection only needs to know if deflate beats the current best size. The t
 | Grayscale output | 182 → 185 | 93,288 → 93,088 |
 | Alpha | 99 → 99 | 75,568 → 75,156 |
 | Repeated | 241 → 123 | 115,980 → 107,820 |
+
+## Follow-up on character mapping, network policies and links
+
+* [Qt #47](https://github.com/wkhtmltopdf/qt/pull/47) motivated registering new glyphs in font order within each text run. The local implementation sorts glyph/index pairs once and paints in visual order, keeping existing subset IDs and the synthesized-bold pass intact. It does not guarantee document-wide sorting or safe redaction.
+* Some CJK fonts map a Kangxi radical and its corresponding unified ideograph to the same glyph. The reverse map now prefers the ideograph when the radical decomposes to that exact character. A shared glyph still has only one ToUnicode mapping, so intentional use of the radical can extract as the ideograph. Debian package tests install Noto CJK for this case.
+* [#5082](https://github.com/wkhtmltopdf/wkhtmltopdf/pull/5082) and [#5031](https://github.com/wkhtmltopdf/wkhtmltopdf/pull/5031) are adapted together. A denied file returns a local 403 reply without opening it. The original URL keeps its extension for media policy selection. Track the main request through redirects because WebKit can report a successful load for an HTTP error response containing HTML. Skipping a failed subresource must not discard the containing document.
+* [#5273](https://github.com/wkhtmltopdf/wkhtmltopdf/pull/5273) and [#4412](https://github.com/wkhtmltopdf/wkhtmltopdf/pull/4412) are adapted using UTF-8 URL parsing and exact DOM attribute comparisons. Prefer the first matching ID, then an anchor name, then other named elements for compatibility. Tests exercise encoded separators, quotes, literal percent signs, Unicode, cross-document destinations and TOC page references. No text is inserted into empty anchors.

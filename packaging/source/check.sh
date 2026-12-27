@@ -2,7 +2,12 @@
 set -euo pipefail
 root=${BUILD_DIR:-/build}/dist/usr/local
 version=$(cat VERSION)
-export PATH=$root/bin:$PATH LD_LIBRARY_PATH=$root/lib
+if [[ ${1:-} == --installed ]]; then
+  root=/usr
+  unset LD_LIBRARY_PATH
+else
+  export PATH=$root/bin:$PATH LD_LIBRARY_PATH=$root/lib
+fi
 arch=$(dpkg --print-architecture)
 case $arch in
   amd64) machine=62 ;;

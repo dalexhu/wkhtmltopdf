@@ -20,13 +20,26 @@ docker run --rm -v "$PWD:/src:ro" -v "$PWD/qt:/src/qt" -v "$out:/build" \
     bash packaging/source/qt.sh
     bash packaging/source/app.sh
     bash packaging/source/check.sh
+    bash packaging/source/deb.sh
   '
 ls "$out/dist/usr/local/bin"
+docker run --rm -v "$PWD:/src:ro" -v "$out:/build:ro" -w /src \
+  debian:13 bash packaging/source/test-deb.sh
 ```
 
 The gitlink pins [dalexhu/qt](https://github.com/dalexhu/qt/tree/wk-0.12.6.2). CI downloads that commit as a tarball and verifies [its checksum](qt.sha256). When changing Qt, update both pins and start with an empty build directory. GCC 12 is selected for the legacy sources.
 
 Qt 版本由 Git 子模块提交锁定。CI 下载该提交对应的源码包并校验 SHA-256。升级 Qt 时需同步更新子模块和校验值，并用空目录重建。旧版源码使用 GCC 12。
+
+## Debian test packages · Debian 测试包
+
+The workflow uploads `deb-trixie-amd64` and `deb-trixie-arm64` after testing each package. Each artifact contains a DEB and its SHA-256 checksum. The DEB installs under `/usr`. It shares the `wkhtmltox` package name with the compatibility build and will replace it on upgrade. Use a fresh container for testing.
+
+流水线分别验证两个架构的安装包，通过后上传 `deb-trixie-amd64` 和 `deb-trixie-arm64`，内含 DEB 和 SHA-256 校验文件。开发包安装到 `/usr`，与兼容版同名，升级会替换已安装的 `wkhtmltox`。请在全新容器中测试。
+
+The final Docker command checks the checksum, installs the package without recommended extras, renders PDF and PNG, then installs test tools, runs the regression suite and C consumer, and purges the package.
+
+最后一条 Docker 命令先校验文件，仅安装必要依赖并生成 PDF 和 PNG，再安装测试工具、运行回归测试和 C 接口示例，最后卸载并检查文件清理情况。
 
 ## Backports · 移植记录
 

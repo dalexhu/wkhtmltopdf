@@ -58,6 +58,19 @@ jobs:
           docker exec --env JOBS=4 compiler bash packaging/source/app.sh
           docker exec compiler bash packaging/source/check.sh
           tar czf "wkhtmltox-trixie-$ARCH.tar.gz" -C build/dist .
+      - name: Package and test in a clean Debian 13 container
+        run: |
+          docker exec compiler bash packaging/source/deb.sh
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/build:/build:ro" -w /src \
+            debian:13 bash packaging/source/test-deb.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: deb-trixie-${{ matrix.arch }}
+          path: |
+            build/wkhtmltox_*.deb
+            build/wkhtmltox_*.deb.sha256
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

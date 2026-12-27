@@ -73,8 +73,9 @@
  * - \b load.stopSlowScript Stop slow running javascript. Must be either "true" or "false".
  * - \b load.debugJavascript Forward javascript console messages to the info callback.
  *      Must be either "true" or "false".
- *      Must be either "true" or "false".
- * - \b load.loadErrorHandling How should we handle obejcts that fail to load. Must be one of:
+ * - \b load.mediaLoadErrorHandling Media load errors accept "ignore" (default),
+ *      "skip" or "abort". Use loadPage.mediaLoadErrorHandling for images.
+ * - \b load.loadErrorHandling How to handle objects that fail to load. Must be one of:
  *      - "abort" Abort the conversion process
  *      - "skip" Do not add the object to the final output
  *      - "ignore" Try to add the object to the final output.

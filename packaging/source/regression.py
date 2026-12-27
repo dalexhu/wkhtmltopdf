@@ -1,4 +1,4 @@
-"""Offline regression checks for the Debian source builds."""
+"""Offline regression checks for the Linux source builds."""
 import ctypes as c
 import http.server
 import os
@@ -59,6 +59,32 @@ class Regression(unittest.TestCase):
         threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
         self.paths = server.paths
         return f"http://127.0.0.1:{server.server_port}"
+
+    def test_default_header_help(self):
+        help_text = b" ".join(run("wkhtmltopdf", "-H").stdout.split())
+        self.assertIn(b"--header-left '[webpage]' --header-right '[page]/[toPage]' "
+                      b"--margin-top 2cm --header-line", help_text)
+
+    def test_copies(self):
+        for flag, order in (("--collate", b"ABAB"), ("--no-collate", b"AABB")):
+            run("wkhtmltopdf", "-q", "--copies", "2", flag, "docker/tests/basic.html",
+                "docker/tests/second.html", self.pdf)
+            pages = run("pdftotext", self.pdf, "-").stdout.split(b"\f")
+            self.assertEqual([re.findall(rb"Report ([AB])", p) for p in pages if p.strip()],
+                             [[bytes([ch])] for ch in order])
+
+    def test_trailing_rowspan(self):
+        # The final span extends beyond the explicit rows. WebKit can have
+        # grid entries without a row renderer when paginating this table.
+        html = "<style>body{margin:0}table{border-collapse:collapse}td{height:40px}</style><table>"
+        html += "".join(f"<tr><td>R{i:02}</td></tr>" for i in range(1, 21))
+        html += '<tr><td rowspan="3">R21</td></tr></table>'
+        run("wkhtmltopdf", "-q", "--page-height", "100mm", "--page-width", "90mm",
+            "-", self.pdf, data=html.encode())
+        text = run("pdftotext", self.pdf, "-").stdout
+        self.assertGreater(len([p for p in text.split(b"\f") if p.strip()]), 1)
+        self.assertEqual(re.findall(rb"R[0-9]+", text),
+                         [f"R{i:02}".encode() for i in range(1, 22)])
 
     def test_header(self):
         header = self.dir / "header.html"
@@ -138,6 +164,13 @@ class Regression(unittest.TestCase):
         for key in (name, alias) if alias else (name,):
             self.assertEqual(getter(obj, key, buf, len(buf)), 1)
             self.assertEqual(buf.value, value)
+
+    def test_media_error_policy(self):
+        for app, kind, prefix in (("wkhtmltopdf", "object", b"load."),
+                                  ("wkhtmltoimage", "global", b"loadPage.")):
+            for mode in (b"abort", b"ignore", b"skip"):
+                with self.subTest(app=app, mode=mode):
+                    self.settings(app, kind, prefix + b"mediaLoadErrorHandling", mode)
 
     def test_smart_width(self):
         self.settings("wkhtmltoimage", "global", b"smartWidth", b"false")

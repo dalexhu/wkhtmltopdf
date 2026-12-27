@@ -32,6 +32,11 @@ def png():
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.server.paths.append(self.path)
+        if self.path == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", "/missing")
+            self.end_headers()
+            return
         if self.path.startswith("/missing"):
             self.send_error(404)
             return
@@ -193,6 +198,32 @@ class Regression(unittest.TestCase):
         self.assertTrue(maps[0])
         self.assertEqual(*maps)
 
+    def test_network_policies(self):
+        origin = self.server()
+        url = origin + "/missing?token=private"
+        for policy in ("abort", "ignore", "skip"):
+            with self.subTest(policy=policy):
+                result = run("wkhtmltopdf", "--load-error-handling", policy, "-", self.pdf,
+                             data=f'<img src="{url}"><p>BODY</p>'.encode(),
+                             status=1 if policy == "abort" else 0)
+                self.assertIn("/missing?token=private", self.paths)
+                self.paths.clear()
+                if policy != "abort":
+                    self.assertIn(f"({policy})".encode(), result.stderr)
+                    self.assertNotIn(b"token=private", result.stderr)
+                    self.assertIn(b"BODY", run("pdftotext", self.pdf, "-").stdout)
+
+    def test_denied_local_media(self):
+        image = self.dir / "private.png"
+        image.write_bytes(png())
+        for policy in ("abort", "ignore", "skip"):
+            result = run("wkhtmltopdf", "--load-media-error-handling", policy, "-", self.pdf,
+                         data=f'<img src="{image.as_uri()}"><p>BODY</p>'.encode(),
+                         status=1 if policy == "abort" else 0)
+            self.assertIn(b"Blocked access", result.stderr)
+            self.assertNotIn(b"ProtocolUnknownError", result.stderr)
+            self.assertNotIn(b"/Subtype /Image", self.pdf.read_bytes())
+
     @unittest.skipUnless(os.environ.get("WK_TEST_CJK"), "requires Noto Sans CJK")
     def test_cjk_toc_text(self):
         html = """<meta charset="utf-8"><style>body{font-family:'Noto Sans CJK SC'}</style>
@@ -201,6 +232,18 @@ class Regression(unittest.TestCase):
         pages = run("pdftotext", self.pdf, "-").stdout.decode().split("\f")
         self.assertIn("中文标题", "".join(pages[0].split()))
         self.assertIn("中文标题大坝安全监测报告水位米", "".join(pages[1].split()))
+
+    def test_skip_failed_document(self):
+        origin = self.server()
+        good = self.dir / "good.html"
+        good.write_text("<p>KEPT</p>")
+        for path in ("/missing", "/redirect"):
+            with self.subTest(path=path):
+                run("wkhtmltopdf", "-q", "--load-error-handling", "skip",
+                    origin + path, good, self.pdf)
+                text = run("pdftotext", self.pdf, "-").stdout
+                self.assertEqual(text.split(), [b"KEPT"])
+                self.assertEqual(text.count(b"\f"), 1)
 
     def test_outline(self):
         run("wkhtmltopdf", "-q", "-", self.pdf, data=b"<h1>Heading</h1>")

@@ -78,6 +78,26 @@ static QString requestOrigin(const QUrl &url) {
 	return url.scheme() + ":";
 }
 
+// Complete asynchronously so WebKit can connect its reply handlers. Keep
+// the original URL for media classification without ever opening the file.
+class DeniedFileReply : public QNetworkReply {
+public:
+	DeniedFileReply(QNetworkAccessManager::Operation op, const QNetworkRequest &request, QObject *parent)
+		: QNetworkReply(parent) {
+		setOperation(op);
+		setRequest(request);
+		setUrl(request.url());
+		setAttribute(QNetworkRequest::HttpStatusCodeAttribute, 403);
+		setAttribute(QNetworkRequest::HttpReasonPhraseAttribute, "Forbidden");
+		open(QIODevice::ReadOnly);
+		setFinished(true);
+		QTimer::singleShot(0, this, SIGNAL(finished()));
+	}
+	void abort() {}
+protected:
+	qint64 readData(char *, qint64) { return -1; }
+};
+
 QNetworkReply * MyNetworkAccessManager::createRequest(Operation op, const QNetworkRequest & req, QIODevice * outgoingData) {
 	emit debug(QString("Creating request: ") + requestOrigin(req.url()));
 
@@ -106,10 +126,8 @@ QNetworkReply * MyNetworkAccessManager::createRequest(Operation op, const QNetwo
 			path = QFileInfo(path).path();
 		}
 		if (!ok) {
-			QNetworkRequest r2 = req;
 			emit warning(QString("Blocked access to file %1").arg(QFileInfo(req.url().toLocalFile()).canonicalFilePath()));
-			r2.setUrl(QUrl("about:blank"));
-			return QNetworkAccessManager::createRequest(op, r2, outgoingData);
+			return new DeniedFileReply(op, req, this);
 		}
 	}
 	QNetworkRequest r3 = req;
@@ -434,13 +452,30 @@ void ResourceObject::error(const QString & str) {
 void ResourceObject::amfinished(QNetworkReply * reply) {
 	debug(QString("Finished request: ") + requestOrigin(reply->url()));
 
+	// WebKit may report loadFinished(true) for an HTTP error with an HTML
+	// body. Track the document separately so a failed image cannot skip it.
+	const bool document = !pendingDocumentUrl.isEmpty()
+		&& pendingDocumentUrl.toEncoded(QUrl::RemoveFragment) == reply->url().toEncoded(QUrl::RemoveFragment);
+	if (document) {
+		const QUrl redirect = reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
+		pendingDocumentUrl = redirect.isEmpty() ? QUrl() : reply->url().resolved(redirect);
+	}
+
 	int networkStatus = reply->error();
 	int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
 	if ((networkStatus != 0 && networkStatus != 5) || (httpStatus > 399 && httpErrorCode == 0))
 	{
 		const QString extension = QFileInfo(reply->url().path()).suffix().toLower();
-		bool mediaFile = settings::LoadPage::mediaFilesExtensions.contains(extension);
-		if ( ! mediaFile) {
+		bool mediaFile = !document && settings::LoadPage::mediaFilesExtensions.contains(extension);
+		if (!mediaFile) {
+			if (settings.loadErrorHandling != settings::LoadPage::abort) {
+				if (document && settings.loadErrorHandling == settings::LoadPage::skip)
+					lo.skip = true;
+				warning(QString("Failed to load %1, network status %2, HTTP status %3 (%4)")
+					.arg(requestOrigin(reply->url())).arg(networkStatus).arg(httpStatus)
+					.arg(settings::loadErrorHandlingToStr(settings.loadErrorHandling)));
+				return;
+			}
 			// XXX: Notify network errors as higher priority than HTTP errors.
 			//      QT's QNetworkReply::NetworkError enum uses values overlapping
 			//      HTTP status codes, so adding 1000 to QT's codes will avoid
@@ -479,6 +514,7 @@ void ResourceObject::sslErrors(QNetworkReply *reply, const QList<QSslError> &) {
 }
 
 void ResourceObject::load() {
+	pendingDocumentUrl = url;
 	finished=false;
 	++multiPageLoader.loading;
 

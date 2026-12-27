@@ -86,6 +86,7 @@ class DLL_LOCAL ResourceObject: public QObject {
 private:
 	MyNetworkAccessManager networkAccessManager;
 	QUrl url;
+	QUrl pendingDocumentUrl;
 	int loginTry;
 	int progress;
 	int windowStatusCounter;

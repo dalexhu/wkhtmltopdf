@@ -340,7 +340,8 @@ CAPI(int) wkhtmltopdf_init(int use_graphics) {
 CAPI(int) wkhtmltopdf_deinit() {
 	--usage;
 	if (usage != 0) return 1;
-	if (a != 0) delete a;
+	delete a;
+	a = 0;
 	return 1;
 }
 
@@ -473,6 +474,12 @@ CAPI(int) wkhtmltopdf_get_object_setting(wkhtmltopdf_object_settings * settings,
  * \returns A wkhtmltopdf converter object
  */
 CAPI(wkhtmltopdf_converter *) wkhtmltopdf_create_converter(wkhtmltopdf_global_settings * settings) {
+
+	// The standalone C API pumps processEvents() without an outer exec().
+	// Deliver deferred cleanup between conversions, not inside a callback.
+	// Applications supplying their own event loop manage their own deletes.
+	if (a && a == qApp)
+		QCoreApplication::sendPostedEvents(0, QEvent::DeferredDelete);
 
 	return reinterpret_cast<wkhtmltopdf_converter *>(
 		new MyPdfConverter(reinterpret_cast<settings::PdfGlobal *>(settings)));

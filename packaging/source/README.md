@@ -51,6 +51,20 @@ The [rendering patch](qt.rendering.patch) applies to the verified Qt source befo
 
 [渲染补丁](qt.rendering.patch)在编译前应用于校验后的 Qt 源码副本，支持表格行强制分页与避免分页，并限制图片试压缩的缓冲区大小。更新补丁后请使用新的构建目录。
 
+## Pagination and repeated conversions · 分页与重复转换
+
+A final table row that fits exactly no longer reserves space for another row. For normal horizontal documents, the print layout also checks whether only the bottom body margin extends onto the last sheet. The regression suite covers positioned text, forced breaks and painted blocks without text.
+
+表格末行恰好排满页面时，不再为下一行预留空间。普通横排文档还会检查是否只有正文下边距延伸到最后一页。回归测试涵盖定位文字、强制分页和无文字的色块。
+
+When comparing archived reports, restore the original images, fonts, page size and orientation first. Compare text and image counts on each page before tuning `--zoom` for an individual template. Equal page totals alone can hide a shifted row.
+
+复核历史报表时，先恢复图片、字体、纸型和方向，再逐页比较文字与图片数量。必要时单独调整模板的 `--zoom` 参数。总页数相同仍可能有表格行跨页错位。
+
+The [Linux C API test](pdf_lifetime.c) reuses one process for 56 conversions. It measures resident memory growth after eight warm-up runs against the total size of the remaining PDFs. Keep calling `wkhtmltopdf_destroy_converter` after consuming each result. When the library creates its own Qt application, it now processes deferred deletions before creating the next PDF converter.
+
+[Linux C 接口测试](pdf_lifetime.c)在同一进程中转换 56 次，预热 8 次后比较常驻内存增量与后续 PDF 的总体积。每次读取结果后仍需调用 `wkhtmltopdf_destroy_converter`。由库创建 Qt 应用时，会在创建下一个 PDF 转换器前处理延迟释放的对象。
+
 ## Test packages · 测试包
 
 After each successful installation test, download `<format>-<target>-<arch>` (e.g. `deb-noble-arm64` or `rpm-el10-amd64`) for the package and its SHA-256 checksum. The separate `source-<target>-<arch>` artifact contains a tarball of the compiled installation tree. Use a fresh container because the development package shares the name `wkhtmltox` with the compatibility build and can replace it.

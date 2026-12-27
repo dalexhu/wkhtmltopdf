@@ -36,6 +36,8 @@ file "$tmp/test.png" | grep 'PNG image'
 python3 packaging/source/regression.py
 gcc -Wall -Werror -I"$root/include" packaging/source/callbacks.c -L"$lib" -lwkhtmltox -o "$tmp/callbacks"
 timeout 30 "$tmp/callbacks"
+gcc -Wall -Werror -I"$root/include" packaging/source/pdf_lifetime.c -L"$lib" -lwkhtmltox -o "$tmp/pdf_lifetime"
+timeout 120 "$tmp/pdf_lifetime"
 
 # Qt headers and static archives are only available in the build container.
 if [[ ${1:-} != --installed ]]; then

@@ -8,13 +8,15 @@ if [[ ${1:-} == --installed ]]; then
 else
   export PATH=$root/bin:$PATH LD_LIBRARY_PATH=$root/lib
 fi
-arch=$(dpkg --print-architecture)
+lib=$root/lib
+if [[ $root == /usr && -f /etc/redhat-release ]]; then lib=/usr/lib64; fi
+arch=$(uname -m)
 case $arch in
-  amd64) machine=62 ;;
-  arm64) machine=183 ;;
+  x86_64) machine=62 ;;
+  aarch64) machine=183 ;;
   *) exit 2 ;;
 esac
-for binary in "$root"/bin/wkhtmlto{pdf,image} "$root"/lib/libwkhtmltox.so; do
+for binary in "$root"/bin/wkhtmlto{pdf,image} "$lib"/libwkhtmltox.so; do
   file -L "$binary"
   [[ $(od -An -tu2 -j18 -N2 "$binary") -eq $machine ]]
   if ldd "$binary" | grep 'not found'; then exit 1; fi
@@ -32,5 +34,5 @@ for item in Header 'Report A' 'Report B' 'Page 1 of 2' 'Page 2 of 2'; do grep -F
 wkhtmltoimage -q docker/tests/basic.html "$tmp/test.png"
 file "$tmp/test.png" | grep 'PNG image'
 python3 packaging/source/regression.py
-gcc -Wall -Werror -I"$root/include" packaging/source/callbacks.c -L"$root/lib" -lwkhtmltox -o "$tmp/callbacks"
+gcc -Wall -Werror -I"$root/include" packaging/source/callbacks.c -L"$lib" -lwkhtmltox -o "$tmp/callbacks"
 timeout 30 "$tmp/callbacks"

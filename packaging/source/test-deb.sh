@@ -1,12 +1,13 @@
 #!/bin/bash
-# Run only in a disposable Debian 13 container with /build mounted read-only.
+# Run only in a disposable Debian or Ubuntu container with /build mounted read-only.
 set -euo pipefail
 if [[ ! -f /.dockerenv ]] || dpkg-query -W wkhtmltox &>/dev/null; then
-  echo "Use a fresh Debian 13 Docker container without wkhtmltox." >&2
+  echo "Use a fresh Debian or Ubuntu Docker container without wkhtmltox." >&2
   exit 1
 fi
+. /etc/os-release
 arch=$(dpkg --print-architecture)
-deb="wkhtmltox_$(cat VERSION)~dev1-1.trixie_${arch}.deb"
+deb="wkhtmltox_$(cat VERSION)~dev1-1.${VERSION_CODENAME}_${arch}.deb"
 (cd /build && sha256sum -c "$deb.sha256")
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq

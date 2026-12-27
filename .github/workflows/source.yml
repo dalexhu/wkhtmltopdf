@@ -1,4 +1,4 @@
-name: Debian 13 source builds
+name: Linux source builds
 on:
   push:
     branches: [source-0.12.6.2]
@@ -10,12 +10,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        arch: [amd64, arm64]
+        target: [trixie, noble, resolute, el9, el10]
         include:
+          - {target: trixie, image: 'debian:13', format: deb, cache: qt13}
+          - {target: noble, image: 'ubuntu:24.04', format: deb, cache: qt-noble}
+          - {target: resolute, image: 'ubuntu:26.04', format: deb, cache: qt-resolute}
+          - {target: el9, image: 'almalinux:9', format: rpm, cache: qt-el9}
+          - {target: el10, image: 'almalinux:10', format: rpm, cache: qt-el10}
           - {arch: amd64, runner: ubuntu-24.04}
           - {arch: arm64, runner: ubuntu-24.04-arm}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 240
     env:
+      IMAGE: ${{ matrix.image }}
+      TARGET: ${{ matrix.target }}
+      FORMAT: ${{ matrix.format }}
       ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -34,12 +44,19 @@ jobs:
         id: cache
         with:
           path: build/qt
-          key: qt13-${{ matrix.arch }}-${{ steps.qt.outputs.sha }}-${{ hashFiles('packaging/source/qt.*', 'packaging/source/deps.sh') }}
+          key: ${{ matrix.cache }}-${{ matrix.arch }}-${{ steps.qt.outputs.sha }}-${{ hashFiles('packaging/source/qt.*', matrix.format == 'rpm' && 'packaging/source/deps-rpm.sh' || 'packaging/source/deps.sh') }}
       - name: Prepare native compiler
         run: |
-          docker run -d --name compiler -v "$PWD:/src:ro" -v "$PWD/qt:/src/qt" -v "$PWD/build:/build" -w /src debian:13 sleep infinity
-          test "$(docker exec compiler dpkg --print-architecture)" = "$ARCH"
-          docker exec compiler bash packaging/source/deps.sh
+          docker run -d --name compiler -v "$PWD:/src:ro" -v "$PWD/qt:/src/qt" -v "$PWD/build:/build" -w /src "$IMAGE" sleep infinity
+          case "$ARCH:$(docker exec compiler uname -m)" in
+            amd64:x86_64|arm64:aarch64) ;;
+            *) exit 1 ;;
+          esac
+          if [[ $FORMAT == rpm ]]; then
+            docker exec compiler bash packaging/source/deps-rpm.sh
+          else
+            docker exec compiler bash packaging/source/deps.sh
+          fi
       - name: Compile patched Qt and WebKit
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -57,25 +74,25 @@ jobs:
         run: |
           docker exec --env JOBS=4 compiler bash packaging/source/app.sh
           docker exec compiler bash packaging/source/check.sh
-          tar czf "wkhtmltox-trixie-$ARCH.tar.gz" -C build/dist .
-      - name: Package and test in a clean Debian 13 container
+          tar czf "wkhtmltox-$TARGET-$ARCH.tar.gz" -C build/dist .
+      - name: Package and test in a clean target container
         run: |
-          docker exec compiler bash packaging/source/deb.sh
+          docker exec compiler bash "packaging/source/$FORMAT.sh"
           docker run --rm -v "$PWD:/src:ro" -v "$PWD/build:/build:ro" -w /src \
-            debian:13 bash packaging/source/test-deb.sh
+            "$IMAGE" bash "packaging/source/test-$FORMAT.sh"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: deb-trixie-${{ matrix.arch }}
+          name: ${{ matrix.format }}-${{ matrix.target }}-${{ matrix.arch }}
           path: |
-            build/wkhtmltox_*.deb
-            build/wkhtmltox_*.deb.sha256
+            build/wkhtmltox*.${{ matrix.format }}
+            build/wkhtmltox*.${{ matrix.format }}.sha256
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: source-${{ matrix.arch }}
+          name: source-${{ matrix.target }}-${{ matrix.arch }}
           path: |
-            wkhtmltox-trixie-*.tar.gz
+            wkhtmltox-${{ matrix.target }}-*.tar.gz
             build/qt.log
           retention-days: 7

@@ -1,0 +1,63 @@
+name: Bookworm amd64 compatibility probe
+on:
+  push:
+    branches: [verify/bookworm-93040ec]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: source-el9-amd64
+          run-id: 52161407789
+          github-token: ${{ github.token }}
+      - name: Verify candidate and prepare isolated Bookworm runtime
+        run: |
+          echo '87fdc795fe3e512856b91af2fa199534d175bab74676b3076180004e284cf612  wkhtmltox-el9-amd64.tar.gz' | sha256sum -c -
+          mkdir candidate
+          tar xzf wkhtmltox-el9-amd64.tar.gz -C candidate ./usr/local/bin/wkhtmltopdf
+          docker build -t pdf-probe - <<'EOF'
+          FROM debian:bookworm-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends wkhtmltopdf fonts-noto-cjk fonts-dejavu-core fonts-liberation poppler-utils && rm -rf /var/lib/apt/lists/*
+          EOF
+      - name: Check rendering and rollback without network access
+        run: |
+          docker run --rm --network none --read-only --cap-drop=ALL --security-opt no-new-privileges --user 1000:1000 --tmpfs /tmp:rw,mode=1777 -v "$PWD/candidate/usr/local/bin:/candidate:ro" -i pdf-probe bash -seu <<'EOF'
+          export HOME=/tmp QT_QPA_PLATFORM=offscreen LANG=C.UTF-8
+          cd /tmp
+          getconf GNU_LIBC_VERSION
+          ldd /candidate/wkhtmltopdf
+          sha256sum /usr/bin/wkhtmltopdf >original.sha256
+          cat >'输入 report.html' <<'HTML'
+          <!doctype html><meta charset="UTF-8"><style>body{font-family:"Noto Sans CJK SC"}</style>
+          <h1>中文标题</h1><p>Test A</p><div style="page-break-before:always">水位监测 Test B</div>
+          HTML
+          switch() { ln -s "$1" staged && mv -Tf staged current; }
+          render() {
+            ./current --version
+            timeout 40 ./current --dpi 96 --image-quality 85 --encoding UTF-8 --enable-smart-shrinking --javascript-delay 5000 --no-stop-slow-scripts --cache-dir /tmp/cache "file://$PWD/输入 report.html" "$1.pdf"
+            test "$(pdfinfo "$1.pdf" | awk '/^Pages:/ {print $2}')" = 2
+            pdftotext "$1.pdf" - | tr -d '[:space:]' >"$1.txt"
+            grep -F '中文标题TestA水位监测TestB' "$1.txt"
+            pdftoppm -r 72 "$1.pdf" "$1"
+          }
+          switch /usr/bin/wkhtmltopdf
+          render before
+          trap 'switch /usr/bin/wkhtmltopdf' EXIT
+          switch /candidate/wkhtmltopdf
+          ./current --version | grep -F '0.12.6.2 (with patched qt)'
+          render candidate
+          cmp before.txt candidate.txt
+          switch /usr/bin/wkhtmltopdf
+          trap - EXIT
+          sha256sum -c original.sha256
+          render after
+          cmp before.txt after.txt
+          cmp before-1.ppm after-1.ppm
+          cmp before-2.ppm after-2.ppm
+          echo 'Rollback verified'
+          EOF

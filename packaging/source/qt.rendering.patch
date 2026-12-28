@@ -8,7 +8,7 @@
  
          for (int r = 0; r < totalRows; ++r) {
              m_rowPos[r] += pageOffset;
-@@ -530,11 +531,30 @@
+@@ -530,17 +531,38 @@
                  }
              }
              int requiredHeight = max(logicalRowHeights[r], rowRequiredHeight);
@@ -43,6 +43,53 @@
              }
          }
          m_rowPos[totalRows] += pageOffset;
+     }
+
++    int paginationGrowth = 0;
+     for (int r = 0; r < totalRows; r++) {
++        m_rowPos[r] += paginationGrowth;
+         // Set the row's x/y position and width/height.
+         if (RenderTableRow* rowRenderer = m_grid[r].rowRenderer) {
+             rowRenderer->setLocation(0, m_rowPos[r]);
+@@ -560,5 +582,6 @@
+             if (cell->rowSpan() == 1) {
+                 rHeight = logicalRowHeights[rindx];
+             } else {
+-                rHeight = m_rowPos[rindx + cell->rowSpan()] - m_rowPos[rindx] - vspacing;
++                // The end row has not received the accumulated offset yet.
++                rHeight = m_rowPos[rindx + cell->rowSpan()] + paginationGrowth - m_rowPos[rindx] - vspacing;
+             }
+@@ -675,9 +698,19 @@
+
+             cell->layoutIfNeeded();
+
+-            // FIXME: Make pagination work with vertical tables.
+-            if (style()->isHorizontalWritingMode() && view()->layoutState()->pageLogicalHeight() && cell->height() != rHeight)
+-                cell->setHeight(rHeight); // FIXME: Pagination might have made us change size.  For now just shrink or grow the cell to fit without doing a relayout.
++            // Moving a full-width cell can repaginate its nested table. Preserve
++            // the extra height or the next row can cover the final printed page.
++            // Shared rows and rowspans require coordinated sizing of sibling cells.
++            int pageHeight = view()->layoutState()->pageLogicalHeight();
++            if (pageHeight && style()->isHorizontalWritingMode() && cell->height() != rHeight) {
++                if (cell->height() > max(rHeight, pageHeight) && cell->rowSpan() == 1
++                    && !cell->col() && table()->colToEffCol(cell->colSpan()) == nEffCols) {
++                    paginationGrowth += cell->height() - rHeight;
++                    if (RenderTableRow* row = m_grid[r].rowRenderer)
++                        row->setLogicalHeight(cell->height());
++                } else
++                    cell->setHeight(rHeight);
++            }
+
+             IntSize childOffset(cell->x() - oldCellRect.x(), cell->y() - oldCellRect.y());
+             if (childOffset.width() || childOffset.height()) {
+@@ -698,6 +731,7 @@
+
+     ASSERT(!needsLayout());
+
++    m_rowPos[totalRows] += paginationGrowth;
+     setLogicalHeight(m_rowPos[totalRows]);
+
+     // Now that our height has been determined, add in overflow from cells.
 --- a/src/gui/painting/qprintengine_pdf.cpp
 +++ b/src/gui/painting/qprintengine_pdf.cpp
 @@ -58,6 +58,7 @@

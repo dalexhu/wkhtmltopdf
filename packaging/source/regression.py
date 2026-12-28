@@ -156,6 +156,26 @@ class Regression(unittest.TestCase):
                         f"<div style='height:466px'>start</div>{extra}</body>")
                 self.assertEqual(self.square_pages(html), expected)
 
+    def test_nested_table_keeps_last_row(self):
+        # A preceding table pushes the next table down after its initial layout.
+        # Count every caption, including the one just before the outer footer.
+        for height in (424, 471, 800):
+            rows = "".join(
+                '<tr style="page-break-inside:avoid"><td style="page-break-inside:avoid">'
+                f'<div style="height:{height + (i % 3) * 10}px"></div>'
+                f'<table><tr><td>ROW{i}END</td></tr></table></td></tr>' for i in range(6))
+            html = ('<style>table{border-spacing:0}td{padding:0}</style>'
+                    '<table><tr><td><div style="height:1190px">TOP</div></td></tr>'
+                    '<tr><td><table><tr><td><div style="height:400px">First</div>'
+                    '</td></tr></table></td></tr>'
+                    f'<tr><td><table>{rows}</table></td></tr>'
+                    '<tr><td><div style="height:640px">LAST</div></td></tr></table>')
+            run("wkhtmltopdf", "-q", "--javascript-delay", "0", "-", self.pdf, data=html.encode())
+            text = run("pdftotext", "-raw", self.pdf, "-").stdout
+            self.assertEqual(re.findall(rb"ROW(\d+)END", text),
+                             [str(i).encode() for i in range(6)], height)
+            self.assertEqual(text.count(b"LAST"), 1)
+
     def test_trailing_rowspan(self):
         # An implicit grid row can lack a RenderTableRow.
         self.assertEqual(self.table_pages({}, span=True), self.table_pages({}))
@@ -222,7 +242,9 @@ class Regression(unittest.TestCase):
                          status=1 if policy == "abort" else 0)
             self.assertIn(b"Blocked access", result.stderr)
             self.assertNotIn(b"ProtocolUnknownError", result.stderr)
-            self.assertNotIn(b"/Subtype /Image", self.pdf.read_bytes())
+            # Cocoa paints a 16x16 missing-image icon. Reject the actual 64x48 fixture.
+            images = run("pdfimages", "-list", self.pdf).stdout
+            self.assertNotRegex(images, rb"image\s+64\s+48\s+")
 
     def test_link_targets(self):
         source = self.dir / "links.html"
@@ -361,7 +383,7 @@ class Regression(unittest.TestCase):
                 self.assertNotIn(b"secret123", err)
 
     def settings(self, app, kind, name, value, alias=None):
-        lib = c.CDLL("libwkhtmltox.so")
+        lib = c.CDLL(os.environ.get("WK_TEST_LIBRARY", "libwkhtmltox.so"))
         create = getattr(lib, f"{app}_create_{kind}_settings")
         create.restype = c.c_void_p
         obj = c.c_void_p(create())

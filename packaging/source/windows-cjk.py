@@ -11,12 +11,12 @@ import pymupdf
 def check(binary, directory, family, names):
     title = "中文标题"
     body = "大坝安全监测报告 水位 米 温度 变化趋势"
-    source = directory / "中文 报表.html"
-    report = directory / "结果 文档.pdf"
+    source = directory / "report input.html"
+    report = directory / "report output.pdf"
     source.write_text(f"""<!doctype html><meta charset="utf-8">
         <style>body {{font-family:'{family}';}}</style>
         <h1>{title}</h1><p>{body}</p>""", encoding="utf-8")
-    subprocess.run([binary, "-q", "toc", source, report], check=True, timeout=60)
+    subprocess.run([binary, "toc", source, report], check=True, timeout=60)
     with pymupdf.open(report) as doc:
         if len(doc) != 2:
             raise ValueError(f"Expected TOC and body, got {len(doc)} pages")

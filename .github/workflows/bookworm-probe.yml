@@ -87,3 +87,24 @@ jobs:
           cmp before-2.ppm after-2.ppm
           echo 'Rollback verified'
           EOF
+      - name: Prepare disposable offline amd64 VM from the tested public Bookworm image
+        if: matrix.suite == 'bookworm'
+        run: |
+          docker build -t vm-test - <<'EOF'
+          FROM pdf-probe
+          RUN apt-get update && apt-get install -y --no-install-recommends cpio && apt-get download "$(apt-cache depends linux-image-cloud-amd64 | awk '/Depends: linux-image-[0-9]/ {print $2; exit}')" && dpkg-deb -x linux-image-*.deb /extract && cp /extract/boot/vmlinuz-* /vmlinuz && rm -rf /extract linux-image-*.deb /var/lib/apt/lists/*
+          EOF
+          docker run --network none --rm vm-test cat /vmlinuz > vmlinuz
+          docker run --network none --rm vm-test bash -ec 'cd /; find bin sbin lib lib64 usr etc var tmp root run home dev proc sys -xdev -path dev -prune -o -path proc -prune -o -path sys -prune -o -print0 | cpio --null -o -H newc --quiet' | gzip -1 > bookworm.cpio.gz
+          sha256sum vmlinuz bookworm.cpio.gz > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: matrix.suite == 'bookworm'
+        with:
+          name: bookworm-offline-runtime
+          retention-days: 1
+          compression-level: 0
+          path: |
+            bookworm.cpio.gz
+            vmlinuz
+            SHA256SUMS

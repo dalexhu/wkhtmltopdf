@@ -27,7 +27,7 @@ def check(binary, directory, family, names):
             if "".join(expected.split()) not in text:
                 raise ValueError("Incorrect Chinese text")
             if page.number == 1 and not any(
-                any(name in font[3] for name in names) and doc.extract_font(font[0])[3]
+                any(name.casefold() in font[3].casefold() for name in names) and doc.extract_font(font[0])[3]
                 for font in fonts
             ):
                 raise ValueError(f"Missing embedded {family}")
@@ -48,7 +48,7 @@ if __name__ == "__main__":
         raise ctypes.WinError()
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            check(binary, Path(tmp), "Noto Sans CJK SC", ["NotoSansCJKsc"])
+            check(binary, Path(tmp), "Noto Sans CJK SC", ["NotoSansCJKSC"])
             for filename, family, names in [
                 ("msyh.ttc", "Microsoft YaHei", ["MicrosoftYaHei", "Microsoft YaHei"]),
                 ("simsun.ttc", "SimSun", ["SimSun"]),

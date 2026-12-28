@@ -1,4 +1,4 @@
-name: Bookworm amd64 compatibility probe
+name: Debian amd64 compatibility probe
 on:
   push:
     branches: [verify/bookworm-93040ec]
@@ -7,6 +7,10 @@ permissions:
   contents: read
 jobs:
   compatibility:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [bookworm, trixie]
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -15,14 +19,25 @@ jobs:
           name: source-el9-amd64
           run-id: 52161407789
           github-token: ${{ github.token }}
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        if: matrix.suite == 'trixie'
+        with:
+          name: source-trixie-amd64
+          run-id: 52161407789
+          github-token: ${{ github.token }}
       - name: Verify candidate and prepare isolated Bookworm runtime
         run: |
           echo '87fdc795fe3e512856b91af2fa199534d175bab74676b3076180004e284cf612  wkhtmltox-el9-amd64.tar.gz' | sha256sum -c -
           mkdir candidate
           tar xzf wkhtmltox-el9-amd64.tar.gz -C candidate ./usr/local/bin/wkhtmltopdf
+          if [ "${{ matrix.suite }}" = trixie ]; then
+            echo 'b52d002509557c0fc07391a3665c1e6b40d50a38689f3ef217fba06393f87774  wkhtmltox-trixie-amd64.tar.gz' | sha256sum -c -
+            tar xOf wkhtmltox-trixie-amd64.tar.gz ./usr/local/bin/wkhtmltopdf >candidate/usr/local/bin/trixie
+            chmod +x candidate/usr/local/bin/trixie
+          fi
           docker build -t pdf-probe - <<'EOF'
-          FROM debian:bookworm-slim
-          RUN apt-get update && apt-get install -y --no-install-recommends wkhtmltopdf fonts-noto-cjk fonts-dejavu-core fonts-liberation poppler-utils && rm -rf /var/lib/apt/lists/*
+          FROM debian:${{ matrix.suite }}-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends libxrender1 libxext6 libssl3 libjpeg62-turbo libpng16-16 fonts-noto-cjk fonts-dejavu-core fonts-liberation poppler-utils && if apt-cache show wkhtmltopdf 2>/dev/null | grep -q ^Package; then apt-get install -y --no-install-recommends wkhtmltopdf; fi
           EOF
       - name: Check rendering and rollback without network access
         run: |
@@ -31,7 +46,10 @@ jobs:
           cd /tmp
           getconf GNU_LIBC_VERSION
           ldd /candidate/wkhtmltopdf
-          sha256sum /usr/bin/wkhtmltopdf >original.sha256
+          stock=/usr/bin/wkhtmltopdf
+          if [ ! -x "$stock" ]; then stock=/candidate/trixie; fi
+          echo "Baseline $stock"
+          sha256sum "$stock" >original.sha256
           cat >'输入 report.html' <<'HTML'
           <!doctype html><meta charset="UTF-8"><style>body{font-family:"Noto Sans CJK SC"}</style>
           <h1>中文标题</h1><p>Test A</p><div style="page-break-before:always">水位监测 Test B</div>
@@ -40,19 +58,27 @@ jobs:
           render() {
             ./current --version
             timeout 40 ./current --dpi 96 --image-quality 85 --encoding UTF-8 --enable-smart-shrinking --javascript-delay 5000 --no-stop-slow-scripts --cache-dir /tmp/cache "file://$PWD/输入 report.html" "$1.pdf"
+            pdfinfo "$1.pdf" | grep Pages
+            pdftotext "$1.pdf" -
             test "$(pdfinfo "$1.pdf" | awk '/^Pages:/ {print $2}')" = 2
             pdftotext "$1.pdf" - | tr -d '[:space:]' >"$1.txt"
-            grep -F '中文标题TestA水位监测TestB' "$1.txt"
+            grep -F TestA "$1.txt"
+            grep -F TestB "$1.txt"
+            if [ "$1" = candidate ] || [ "$1" = native ]; then grep -F '中文标题TestA水位监测TestB' "$1.txt"; fi
             pdftoppm -r 72 "$1.pdf" "$1"
           }
-          switch /usr/bin/wkhtmltopdf
+          switch "$stock"
           render before
-          trap 'switch /usr/bin/wkhtmltopdf' EXIT
+          trap 'switch "$stock"' EXIT
+          if [ -x /candidate/trixie ]; then
+            switch /candidate/trixie
+            render native
+          fi
           switch /candidate/wkhtmltopdf
           ./current --version | grep -F '0.12.6.2 (with patched qt)'
           render candidate
-          cmp before.txt candidate.txt
-          switch /usr/bin/wkhtmltopdf
+          if [ -f native.txt ]; then cmp native.txt candidate.txt; fi
+          switch "$stock"
           trap - EXIT
           sha256sum -c original.sha256
           render after

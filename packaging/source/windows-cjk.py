@@ -11,8 +11,8 @@ import pymupdf
 def check(binary, directory, family, names):
     title = "中文标题"
     body = "大坝安全监测报告 水位 米 温度 变化趋势"
-    source = directory / "report input.html"
-    report = directory / "report output.pdf"
+    source = directory / "输入 报表.html"
+    report = directory / "输出 文档.pdf"
     source.write_text(f"""<!doctype html><meta charset="utf-8">
         <style>body {{font-family:'{family}';}}</style>
         <h1>{title}</h1><p>{body}</p>""", encoding="utf-8")

@@ -73,6 +73,7 @@ public:
 	void outputProxyDoc(Outputter * o) const;
 
 	//commandlineparserbase.cc
+	static QString pathArgument(int argc, const char **argv, int index, bool fromStdin = false);
 	void outputSwitches(Outputter * o, bool extended, bool doc) const;
 	virtual char * mapAddress(char * d, char *) const {return d;}
 	virtual void license(FILE * fd) const;

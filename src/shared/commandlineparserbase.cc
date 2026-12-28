@@ -21,6 +21,33 @@
 #include "commandlineparserbase.hh"
 #include "outputter.hh"
 #include <qwebframe.h>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#include <shellapi.h>
+#endif
+
+QString CommandLineParserBase::pathArgument(int argc, const char **argv, int index, bool fromStdin) {
+#ifdef Q_OS_WIN
+	// The CRT's narrow argv loses characters outside the active code page.
+	// Batch input comes from stdin, not the process command line.
+	if (!fromStdin) {
+		int count = 0;
+		LPWSTR *args = CommandLineToArgvW(GetCommandLineW(), &count);
+		if (args) {
+			QString path;
+			if (count == argc)
+				path = QString::fromWCharArray(args[index]);
+			LocalFree(args);
+			if (count == argc)
+				return path;
+		}
+	}
+#else
+	Q_UNUSED(argc);
+	Q_UNUSED(fromStdin);
+#endif
+	return QString::fromLocal8Bit(argv[index]);
+}
 
 bool ahsort(const ArgHandler * a, const ArgHandler * b) {
 	QRegExp e("^(no|enable|disable|include-in|exclude-from)-");

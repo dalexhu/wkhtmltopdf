@@ -3,14 +3,24 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach/mach.h>
+#endif
 #include <wkhtmltox/pdf.h>
 
 static long resident_bytes(void) {
+#ifdef __APPLE__
+    mach_task_basic_info_data_t info;
+    mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+    assert(task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&info, &count) == KERN_SUCCESS);
+    return (long)info.resident_size;
+#else
     FILE *file = fopen("/proc/self/statm", "r");
     long pages;
     assert(file && fscanf(file, "%*d%ld", &pages) == 1);
     fclose(file);
     return pages * sysconf(_SC_PAGESIZE);
+#endif
 }
 
 int main(void) {

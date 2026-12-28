@@ -21,3 +21,5 @@ SOURCES += ../shared/outputter.cc ../shared/manoutputter.cc ../shared/htmloutput
            ../shared/textoutputter.cc ../shared/arghandler.cc ../shared/commondocparts.cc \
  	   ../shared/commandlineparserbase.cc ../shared/commonarguments.cc \
 	   ../shared/progressfeedback.cc
+
+win32: LIBS += -lshell32

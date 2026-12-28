@@ -46,11 +46,16 @@ int main(int argc, char** argv) {
 
 
 	bool use_graphics=true;
-#if defined(Q_OS_UNIX) || defined(Q_OS_MAC)
+// Cocoa requires a GUI application even for offscreen rendering.
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MAC)
 #ifdef __EXTENSIVE_WKHTMLTOPDF_QT_HACK__
 	use_graphics=settings.useGraphics;
 	if (!use_graphics) QApplication::setGraphicsSystem("raster");
 #endif
+#endif
+#if defined(Q_OS_MAC) && QT_VERSION < 0x050000
+	// A command-line renderer has no native application menu.
+	QApplication::setAttribute(Qt::AA_MacPluginApplication);
 #endif
 	QApplication a(argc, argv, use_graphics);
 	MyLooksStyle * style = new MyLooksStyle();

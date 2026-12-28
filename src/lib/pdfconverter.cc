@@ -343,7 +343,8 @@ void PdfConverterPrivate::pagesLoaded(bool ok) {
 
 	lout = settings.out;
 	if (settings.out == "-") {
-#ifndef Q_OS_WIN32
+// macOS cannot reliably reopen a pipe through /dev/stdout.
+#if !defined(Q_OS_WIN32) && !defined(Q_OS_MAC)
 		 if (QFile::exists("/dev/stdout"))
 			 lout = "/dev/stdout";
 		 else

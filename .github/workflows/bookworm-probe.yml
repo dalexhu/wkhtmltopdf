@@ -1,110 +1,92 @@
-name: Debian 13 offline runtime and rollback
+name: Dual architecture rendering verification
 on:
   push:
     branches: [verify/bookworm-93040ec]
+  workflow_dispatch:
 permissions:
-  actions: read
   contents: read
 jobs:
-  compatibility:
+  compile:
     strategy:
       fail-fast: false
       matrix:
-        suite: [trixie]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
+        arch: [amd64, arm64]
+        target: [trixie, el9]
+        include:
+          - {target: trixie, image: 'debian:13', format: deb, cache: qt13}
+          - {target: el9, image: 'almalinux:9', format: rpm, cache: qt-el9}
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    env:
+      IMAGE: ${{ matrix.image }}
+      TARGET: ${{ matrix.target }}
+      FORMAT: ${{ matrix.format }}
+      ARCH: ${{ matrix.arch }}
     steps:
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          name: source-el9-amd64
-          run-id: 52374009266
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
-        if: matrix.suite == 'trixie'
-        with:
-          name: source-trixie-amd64
-          run-id: 52161407789
-          github-token: ${{ github.token }}
-      - name: Verify candidate and prepare isolated Trixie runtime
+          persist-credentials: false
+      - name: Resolve pinned Qt source
+        id: qt
         run: |
-          echo 'be85802a59799719cd67f7df2fdcdb7e14058ceac1583a3de5d6e529c99e6569  wkhtmltox-el9-amd64.tar.gz' | sha256sum -c -
-          mkdir candidate
-          tar xzf wkhtmltox-el9-amd64.tar.gz -C candidate ./usr/local/bin/wkhtmltopdf
-          if [ "${{ matrix.suite }}" = trixie ]; then
-            echo 'b52d002509557c0fc07391a3665c1e6b40d50a38689f3ef217fba06393f87774  wkhtmltox-trixie-amd64.tar.gz' | sha256sum -c -
-            tar xOf wkhtmltox-trixie-amd64.tar.gz ./usr/local/bin/wkhtmltopdf >candidate/usr/local/bin/trixie
-            chmod +x candidate/usr/local/bin/trixie
+          sha=$(git rev-parse HEAD:qt)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          bash packaging/source/prepare-qt.sh
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        id: cache
+        with:
+          path: build/qt
+          key: ${{ matrix.cache }}-${{ matrix.arch }}-${{ steps.qt.outputs.sha }}-${{ hashFiles('packaging/source/qt.*', matrix.format == 'rpm' && 'packaging/source/deps-rpm.sh' || 'packaging/source/deps.sh') }}
+      - name: Prepare native compiler
+        run: |
+          docker run -d --name compiler -v "$PWD:/src:ro" -v "$PWD/qt:/src/qt" -v "$PWD/build:/build" -w /src "$IMAGE" sleep infinity
+          case "$ARCH:$(docker exec compiler uname -m)" in
+            amd64:x86_64|arm64:aarch64) ;;
+            *) exit 1 ;;
+          esac
+          if [[ $FORMAT == rpm ]]; then
+            docker exec compiler bash packaging/source/deps-rpm.sh
+          else
+            docker exec compiler bash packaging/source/deps.sh
           fi
-          docker build -t pdf-probe - <<'EOF'
-          FROM debian:${{ matrix.suite }}-slim
-          RUN apt-get update && apt-get install -y --no-install-recommends libxrender1 libxext6 libssl3 libjpeg62-turbo libpng16-16 fonts-noto-cjk fonts-dejavu-core fonts-liberation poppler-utils && if apt-cache show wkhtmltopdf 2>/dev/null | grep -q ^Package; then apt-get install -y --no-install-recommends wkhtmltopdf; fi
-          EOF
-      - name: Check rendering and rollback without network access
+      - name: Compile patched Qt and WebKit
+        if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          docker run --rm --network none --read-only --cap-drop=ALL --security-opt no-new-privileges --user 1000:1000 --tmpfs /tmp:rw,mode=1777 -v "$PWD/candidate/usr/local/bin:/candidate:ro" -i pdf-probe bash -seu <<'EOF'
-          export HOME=/tmp QT_QPA_PLATFORM=offscreen LANG=C.UTF-8
-          cd /tmp
-          getconf GNU_LIBC_VERSION
-          ldd /candidate/wkhtmltopdf
-          stock=/usr/bin/wkhtmltopdf
-          if [ ! -x "$stock" ]; then stock=/candidate/trixie; fi
-          echo "Baseline $stock"
-          sha256sum "$stock" >original.sha256
-          cat >'输入 report.html' <<'HTML'
-          <!doctype html><meta charset="UTF-8"><style>body{font-family:"Noto Sans CJK SC"}</style>
-          <h1>中文标题</h1><p>Test A</p><div style="page-break-before:always">水位监测 Test B</div>
-          HTML
-          switch() { ln -s "$1" staged && mv -Tf staged current; }
-          render() {
-            ./current --version
-            timeout 40 ./current --dpi 96 --image-quality 85 --encoding UTF-8 --enable-smart-shrinking --javascript-delay 5000 --no-stop-slow-scripts --cache-dir /tmp/cache "file://$PWD/输入 report.html" "$1.pdf"
-            pdfinfo "$1.pdf" | grep Pages
-            pdftotext "$1.pdf" -
-            test "$(pdfinfo "$1.pdf" | awk '/^Pages:/ {print $2}')" = 2
-            pdftotext "$1.pdf" - | tr -d '[:space:]' >"$1.txt"
-            grep -F TestA "$1.txt"
-            grep -F TestB "$1.txt"
-            if [ "$1" = candidate ] || [ "$1" = native ]; then grep -F '中文标题TestA水位监测TestB' "$1.txt"; fi
-            pdftoppm -r 72 "$1.pdf" "$1"
+          docker exec compiler bash packaging/source/qt.sh > build/qt.log 2>&1 || {
+            grep -m 20 'error:' build/qt.log || true
+            tail -50 build/qt.log
+            exit 1
           }
-          switch "$stock"
-          render before
-          trap 'switch "$stock"' EXIT
-          if [ -x /candidate/trixie ]; then
-            switch /candidate/trixie
-            render native
-          fi
-          switch /candidate/wkhtmltopdf
-          ./current --version | grep -F '0.12.6.2 (with patched qt)'
-          render candidate
-          if [ -f native.txt ]; then cmp native.txt candidate.txt; fi
-          switch "$stock"
-          trap - EXIT
-          sha256sum -c original.sha256
-          render after
-          cmp before.txt after.txt
-          cmp before-1.ppm after-1.ppm
-          cmp before-2.ppm after-2.ppm
-          echo 'Rollback verified'
-          EOF
-      - name: Prepare disposable offline amd64 VM from the tested public Trixie image
-        if: matrix.suite == 'trixie'
-        run: |
-          docker build -t vm-test - <<'EOF'
-          FROM pdf-probe
-          RUN apt-get update && apt-get install -y --no-install-recommends cpio && apt-get download "$(apt-cache depends linux-image-cloud-amd64 | awk '/Depends: linux-image-[0-9]/ {print $2; exit}')" && dpkg-deb -x linux-image-*.deb /extract && cp /extract/boot/vmlinuz-* /vmlinuz && rm -rf /extract linux-image-*.deb /var/lib/apt/lists/*
-          EOF
-          docker run --network none --rm vm-test cat /vmlinuz > vmlinuz
-          docker run --network none --rm vm-test bash -ec 'cd /; find bin sbin lib lib64 usr etc var tmp root run home dev proc sys -xdev -path dev -prune -o -path proc -prune -o -path sys -prune -o -print0 | cpio --null -o -H newc --quiet' | gzip -1 > trixie.cpio.gz
-          sha256sum vmlinuz trixie.cpio.gz > SHA256SUMS
-          cat SHA256SUMS
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: matrix.suite == 'trixie'
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        if: steps.cache.outputs.cache-hit != 'true'
         with:
-          name: trixie-offline-runtime
-          retention-days: 1
-          compression-level: 0
+          path: build/qt
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Compile wkhtmltox and check output
+        run: |
+          docker exec --env JOBS=4 compiler bash packaging/source/app.sh
+          docker exec compiler bash packaging/source/check.sh
+          tar czf "wkhtmltox-$TARGET-$ARCH.tar.gz" -C build/dist .
+      - name: Package and test in a clean target container
+        run: |
+          docker exec compiler bash "packaging/source/$FORMAT.sh"
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/build:/build:ro" -w /src \
+            "$IMAGE" bash "packaging/source/test-$FORMAT.sh"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ matrix.format }}-${{ matrix.target }}-${{ matrix.arch }}
           path: |
-            trixie.cpio.gz
-            vmlinuz
-            SHA256SUMS
+            build/wkhtmltox*.${{ matrix.format }}
+            build/wkhtmltox*.${{ matrix.format }}.sha256
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: source-${{ matrix.target }}-${{ matrix.arch }}
+          path: |
+            wkhtmltox-${{ matrix.target }}-*.tar.gz
+            build/qt.log
+          retention-days: 7

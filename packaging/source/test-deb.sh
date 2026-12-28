@@ -28,6 +28,9 @@ if [[ $ID == debian ]]; then
   export WK_TEST_CJK=1
 fi
 bash packaging/source/check.sh --installed
+if [[ $ID == debian ]]; then
+  bash packaging/source/stress.sh /usr/bin/wkhtmltopdf 2 3
+fi
 dpkg --purge wkhtmltox
 for path in /usr/bin/wkhtmlto{pdf,image} /usr/lib/libwkhtmltox.so* /usr/include/wkhtmltox; do
   [[ ! -e $path && ! -L $path ]]

@@ -1,0 +1,29 @@
+name: Native CJK validation
+on:
+  push:
+    branches: [verify/cjk-93040ec]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: source-windows-x64
+          run-id: 52161407765
+          github-token: ${{ github.token }}
+      - shell: pwsh
+        run: |
+          $zip = 'wkhtmltox-0.12.6.2-dev-win64.zip'
+          if ((Get-FileHash $zip).Hash -ne '370e54bde9a8ac541dc730a9287d50829c9c8e5ef732491ffbbbb44cfbeeb667') { throw 'Checksum mismatch' }
+          Expand-Archive $zip unpacked
+          python -m pip install pymupdf==1.26.5
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Invoke-WebRequest https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf -OutFile test.otf
+          python packaging/source/windows-cjk.py unpacked/wkhtmltox/bin/wkhtmltopdf.exe test.otf

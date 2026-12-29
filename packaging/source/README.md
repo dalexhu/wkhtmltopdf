@@ -81,14 +81,14 @@ For a longer C API test, run `WK_TEST_SOAK=1 bash packaging/source/check.sh` in 
 
 在 Linux 构建容器中运行 `WK_TEST_SOAK=1 bash packaging/source/check.sh` 可追加 C 接口长测。`pdf_lifetime --soak` 在同一进程中只初始化一次库，连续转换 20,000 份合成画布文档，每次读取 PDF 后销毁转换器。每 128 次和最后一次转换后采样进程常驻内存，任一采样值比首次采样高出 32 MiB 或以上即判定失败。采样可能遗漏瞬时峰值或缓慢泄漏。
 
-With glibc 2.33 or newer, the test also records allocator statistics. The final trim occurs only after library shutdown. Compare the following two runs on the same Linux build to distinguish fixed startup costs from losses that scale with conversion count. Inspect the loss records even when Valgrind exits successfully. Its allocator changes RSS, so these two diagnostic modes skip the RSS threshold.
+With glibc 2.33 or newer, the test also records allocator statistics. The final trim occurs only after library shutdown. Compare the following two runs on the same Linux build to distinguish fixed startup costs from losses that scale with conversion count. Inspect the loss records even when Valgrind exits successfully. Include still-reachable blocks, because a cache can keep every leaked object reachable. Valgrind's allocator changes RSS, so these two diagnostic modes skip the RSS threshold.
 
-glibc 2.33 及以上版本还会记录分配器统计，仅在库关闭后尝试归还空闲页。在同一 Linux 构建上比较下面两次运行，检查泄漏记录是否随转换次数增长。即使 Valgrind 正常退出也要检查日志。诊断模式下分配器不同，因此跳过 RSS 阈值检查。
+glibc 2.33 及以上版本还会记录分配器统计，仅在库关闭后尝试归还空闲页。在同一 Linux 构建上比较下面两次运行，检查泄漏记录是否随转换次数增长。即使 Valgrind 正常退出也要检查日志，包括仍可访问（still reachable）的内存块，因为缓存可能一直引用泄漏的对象。诊断模式下分配器不同，因此跳过 RSS 阈值检查。
 
 ```bash
 for mode in memcheck-short memcheck; do
   valgrind --smc-check=all-non-file --leak-check=full \
-    --show-leak-kinds=definite,indirect --num-callers=24 \
+    --show-leak-kinds=all --num-callers=24 \
     --log-file="$mode.log" ./pdf_lifetime "--$mode"
 done
 ```

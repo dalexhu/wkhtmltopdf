@@ -300,3 +300,15 @@
 +    FontPlatformData fallbackFont(fontDescription, fallbackFamily);
 +    return getCachedFontData(&fallbackFont);
  }
+--- a/src/gui/kernel/qapplication_x11.cpp
++++ b/src/gui/kernel/qapplication_x11.cpp
+@@ -1666,4 +1666,9 @@
+     X11 = new QX11Data;
++    // Headless applications skip desktop detection and Xft defaults.
++    X11->desktopEnvironment = DE_UNKNOWN;
++    X11->desktopVersion = 0;
++    X11->defaultScreen = 0;
++    X11->fc_hint_style = -1;
+     X11->display = display;
+     X11->displayName = 0;
+     X11->foreignDisplay = (display != 0);

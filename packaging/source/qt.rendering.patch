@@ -239,3 +239,14 @@
 +        if (!previous || (idx && previous >= 0x2f00 && previous <= 0x2fd5
 +            && uc >= 0x4e00 && uc <= 0x9fff && QChar::decomposition(previous) == QString(ch)))
              reverseMap[idx] = uc;
+--- a/src/3rdparty/webkit/Source/WebCore/platform/graphics/qt/FontCacheQt.cpp
++++ b/src/3rdparty/webkit/Source/WebCore/platform/graphics/qt/FontCacheQt.cpp
+@@ -98,5 +98,7 @@
+ SimpleFontData* FontCache::getLastResortFallbackFont(const FontDescription& fontDescription)
+ {
+     const AtomicString fallbackFamily = QFont(fontDescription.family().family()).lastResortFamily();
+-    return getCachedFontData(new FontPlatformData(fontDescription, fallbackFamily));
++    // The cache copies the key on insertion and never owns the input pointer.
++    FontPlatformData fallbackFont(fontDescription, fallbackFamily);
++    return getCachedFontData(&fallbackFont);
+ }

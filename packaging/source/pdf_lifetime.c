@@ -10,6 +10,22 @@
 #include <mach/mach.h>
 #endif
 #include <wkhtmltox/pdf.h>
+#ifdef __GLIBC__
+#include <malloc.h>
+#if __GLIBC_PREREQ(2, 33)
+#define HAVE_MALLINFO2
+#endif
+#endif
+
+static void heap_sample(int conversions) {
+#ifdef HAVE_MALLINFO2
+    struct mallinfo2 m = mallinfo2();
+    fprintf(stderr, "PDF heap conversions=%d allocated=%zu free=%zu mapped=%zu\n",
+            conversions, m.uordblks, m.fordblks, m.hblkhd);
+#else
+    (void)conversions;
+#endif
+}
 
 static long resident_bytes(void) {
 #ifdef __APPLE__
@@ -28,11 +44,13 @@ static long resident_bytes(void) {
 
 int main(int argc, char **argv) {
     int soak = argc == 2 && !strcmp(argv[1], "--soak");
-    if (argc != 1 && !soak) {
-        fprintf(stderr, "Usage: %s [--soak]\n", argv[0]);
+    int short_check = argc == 2 && !strcmp(argv[1], "--memcheck-short");
+    int memcheck = short_check || (argc == 2 && !strcmp(argv[1], "--memcheck"));
+    if (argc != 1 && !soak && !memcheck) {
+        fprintf(stderr, "Usage: %s [--soak|--memcheck|--memcheck-short]\n", argv[0]);
         return 2;
     }
-    const int iterations = soak ? 2048 : 56;
+    const int iterations = soak ? 20000 : (memcheck && !short_check ? 128 : 56);
     long baseline = 0, peak = 0;
     /* Give each converter a sizable output buffer without external assets. */
     const char *html = "<canvas width='1024' height='768'></canvas><script>"
@@ -40,7 +58,8 @@ int main(int argc, char **argv) {
         "for(var i=0;i<p.data.length;i++)p.data[i]=i%4==3?255:(i*71^(i>>9))&255;"
         "c.putImageData(p,0,0);</script>";
     assert(wkhtmltopdf_init(0));
-    long warm = 0, output = 0;
+    long warm = 0;
+    long long output = 0;
     for (int i = 0; i < iterations; ++i) {
         wkhtmltopdf_converter *pdf = wkhtmltopdf_create_converter(wkhtmltopdf_create_global_settings());
         wkhtmltopdf_object_settings *obj = wkhtmltopdf_create_object_settings();
@@ -53,8 +72,9 @@ int main(int argc, char **argv) {
         wkhtmltopdf_destroy_converter(pdf);
         if (i == 7) warm = resident_bytes();
         if (i >= 8) output += len;
-        if (soak && (i + 1) % 128 == 0) {
+        if (soak && ((i + 1) % 128 == 0 || i + 1 == iterations)) {
             long rss = resident_bytes();
+            heap_sample(i + 1);
             if (!baseline) baseline = rss;
             if (rss > peak) peak = rss;
             fprintf(stderr, "PDF soak conversions=%d rss=%ld delta=%ld\n",
@@ -63,13 +83,23 @@ int main(int argc, char **argv) {
     }
     /* Allow allocator and cache growth, but not retaining every PDF. */
     long growth = resident_bytes() - warm;
-    fprintf(stderr, "PDF lifetime test: RSS delta %ld bytes for %ld output bytes\n", growth, output);
-    assert(output > 16 * 1024 * 1024 && growth < output / 2);
+    fprintf(stderr, "PDF lifetime test: RSS delta %ld bytes for %lld output bytes\n", growth, output);
+    assert(output > 16 * 1024 * 1024);
+    /* Memcheck replaces malloc and adds its own shadow memory. */
+    if (!memcheck) assert(growth < output / 2);
     if (soak) {
         /* An absolute budget prevents long runs from masking gradual growth. */
         fprintf(stderr, "PDF soak sampled peak growth=%ld bytes\n", peak - baseline);
         assert(peak - baseline < 32L * 1024 * 1024);
     }
     wkhtmltopdf_deinit();
+#ifdef __GLIBC__
+    if (soak) {
+        long before = resident_bytes();
+        malloc_trim(0);
+        fprintf(stderr, "PDF post-deinit before_trim=%ld after_trim=%ld\n",
+                before, resident_bytes());
+    }
+#endif
     return 0;
 }

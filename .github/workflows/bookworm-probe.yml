@@ -1,95 +1,73 @@
-name: Dual architecture PDF library soak
+name: PDF resident memory and Memcheck
 on:
   push:
     branches: [verify/bookworm-93040ec]
-  workflow_dispatch:
 permissions:
+  actions: read
   contents: read
 jobs:
-  compile:
+  profile:
     strategy:
       fail-fast: false
       matrix:
+        target: [el10, resolute]
         arch: [amd64, arm64]
-        target: [trixie, noble, resolute, el9, el10]
+        mode: [soak, memcheck]
+        exclude:
+          - {arch: arm64, mode: memcheck}
         include:
-          - {target: trixie, image: 'debian:13', format: deb, cache: qt13}
-          - {target: noble, image: 'ubuntu:24.04', format: deb, cache: qt-noble}
-          - {target: resolute, image: 'ubuntu:26.04', format: deb, cache: qt-resolute}
-          - {target: el9, image: 'almalinux:9', format: rpm, cache: qt-el9}
-          - {target: el10, image: 'almalinux:10', format: rpm, cache: qt-el10}
+          - {target: el10, image: 'almalinux:10'}
+          - {target: resolute, image: 'ubuntu:26.04'}
           - {arch: amd64, runner: ubuntu-24.04}
           - {arch: arm64, runner: ubuntu-24.04-arm}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 240
-    env:
-      IMAGE: ${{ matrix.image }}
-      TARGET: ${{ matrix.target }}
-      FORMAT: ${{ matrix.format }}
-      ARCH: ${{ matrix.arch }}
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Resolve pinned Qt source
-        id: qt
-        run: |
-          sha=$(git rev-parse HEAD:qt)
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          bash packaging/source/prepare-qt.sh
-      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
-        id: cache
-        with:
-          path: build/qt
-          key: ${{ matrix.cache }}-${{ matrix.arch }}-${{ steps.qt.outputs.sha }}-${{ hashFiles('packaging/source/qt.*', matrix.format == 'rpm' && 'packaging/source/deps-rpm.sh' || 'packaging/source/deps.sh') }}
-      - name: Prepare native compiler
-        run: |
-          docker run -d --name compiler -v "$PWD:/src:ro" -v "$PWD/qt:/src/qt" -v "$PWD/build:/build" -w /src "$IMAGE" sleep infinity
-          case "$ARCH:$(docker exec compiler uname -m)" in
-            amd64:x86_64|arm64:aarch64) ;;
-            *) exit 1 ;;
-          esac
-          if [[ $FORMAT == rpm ]]; then
-            docker exec compiler bash packaging/source/deps-rpm.sh
-          else
-            docker exec compiler bash packaging/source/deps.sh
-          fi
-      - name: Compile patched Qt and WebKit
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          docker exec compiler bash packaging/source/qt.sh > build/qt.log 2>&1 || {
-            grep -m 20 'error:' build/qt.log || true
-            tail -50 build/qt.log
-            exit 1
-          }
-      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
-        if: steps.cache.outputs.cache-hit != 'true'
-        with:
-          path: build/qt
-          key: ${{ steps.cache.outputs.cache-primary-key }}
-      - name: Compile wkhtmltox and check output
-        run: |
-          docker exec --env JOBS=4 compiler bash packaging/source/app.sh
-          docker exec --env WK_TEST_SOAK=1 compiler bash packaging/source/check.sh
-          tar czf "wkhtmltox-$TARGET-$ARCH.tar.gz" -C build/dist .
-      - name: Package and test in a clean target container
-        run: |
-          docker exec compiler bash "packaging/source/$FORMAT.sh"
-          docker run --rm -v "$PWD:/src:ro" -v "$PWD/build:/build:ro" -w /src \
-            "$IMAGE" bash "packaging/source/test-$FORMAT.sh"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: ${{ matrix.format }}-${{ matrix.target }}-${{ matrix.arch }}
-          path: |
-            build/wkhtmltox*.${{ matrix.format }}
-            build/wkhtmltox*.${{ matrix.format }}.sha256
-          if-no-files-found: error
-          retention-days: 7
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: source-${{ matrix.target }}-${{ matrix.arch }}
-          path: |
-            wkhtmltox-${{ matrix.target }}-*.tar.gz
-            build/qt.log
+          run-id: 52421140259
+          github-token: ${{ github.token }}
+      - name: Compile test against the previously verified artifact
+        run: |
+          mkdir profile
+          tar xzf wkhtmltox-${{ matrix.target }}-${{ matrix.arch }}.tar.gz -C profile
+          cp packaging/source/pdf_lifetime.c profile/
+          cd profile
+          docker run -d --name lab -v "$PWD:/lab" -w /lab ${{ matrix.image }} sleep infinity
+          docker exec lab bash -ec '
+            if command -v apt-get; then
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gcc libc6-dev libxrender1 libxext6 libssl3 libjpeg62-turbo libpng16-16 fonts-dejavu-core
+            else
+              dnf install -y gcc glibc-devel libXrender libXext openssl-libs libjpeg-turbo libpng dejavu-sans-fonts
+            fi
+            getconf GNU_LIBC_VERSION
+            gcc -g -Wall -Werror -Iusr/local/include pdf_lifetime.c -Lusr/local/lib -lwkhtmltox -o test-pdf
+          '
+      - name: Run 20000 conversions
+        if: matrix.mode == 'soak'
+        run: docker exec -e LD_LIBRARY_PATH=/lab/usr/local/lib lab timeout 5400 ./test-pdf --soak
+      - name: Compare Memcheck at 56 and 128 conversions
+        if: matrix.mode == 'memcheck'
+        run: |
+          docker exec lab bash -ec '
+            if command -v apt-get; then
+              DEBIAN_FRONTEND=noninteractive apt-get install -y valgrind libc6-dbg
+            else
+              dnf --enablerepo=crb install -y valgrind
+            fi
+          '
+          for mode in memcheck-short memcheck; do
+            docker exec -e LD_LIBRARY_PATH=/lab/usr/local/lib lab timeout 2700 valgrind --smc-check=all-non-file --leak-check=full --show-leak-kinds=definite,indirect --num-callers=24 --log-file="$mode.log" ./test-pdf "--$mode" || { tail -50 "profile/$mode.log"; exit 1; }
+            tail -16 "profile/$mode.log"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && matrix.mode == 'memcheck'
+        with:
+          name: memcheck-${{ matrix.target }}
+          path: profile/memcheck*.log
           retention-days: 7

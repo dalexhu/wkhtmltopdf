@@ -1,5 +1,6 @@
 """Run against the experimental Mac binaries with PyMuPDF installed."""
 from pathlib import Path
+import os
 import subprocess
 import sys
 import tempfile
@@ -30,6 +31,34 @@ def check_web_fonts(bindir, root):
                     for line in block.get("lines", []) for span in line["spans"]}
             if used != {"Regular": "WkProbe", "Bold": "WkProbe-Bold"}:
                 raise ValueError(f"Web fonts not used on page {page.number+1}: {used}")
+
+
+PRINTER_PROBE = """
+#include <ApplicationServices/ApplicationServices.h>
+#include <unistd.h>
+static void used(void) { write(2, "printer queried\\n", 16); _exit(86); }
+static OSStatus list(PMServer s, CFArrayRef *a) { used(); return PMServerCreatePrinterList(s, a); }
+static OSStatus current(PMPrintSession s, PMPrinter *p) { used(); return PMSessionGetCurrentPrinter(s, p); }
+#define SWAP(new, old) __attribute__((used, section("__DATA,__interpose"))) \\
+    static const void *swap_##new[] = {(const void *)new, (const void *)old};
+SWAP(list, PMServerCreatePrinterList)
+SWAP(current, PMSessionGetCurrentPrinter)
+"""
+
+
+def check_no_printer_query(bindir, root):
+    """PrintCore keeps a printer description for every query, so PDF output must make none."""
+    code, probe = root / "probe.c", root / "probe.dylib"
+    source, report = root / "printer.html", root / "printer.pdf"
+    code.write_text(PRINTER_PROBE, encoding="utf-8")
+    source.write_text("<p>Printer</p>", encoding="utf-8")
+    subprocess.run(["cc", "-dynamiclib", "-w", code, "-framework", "ApplicationServices",
+                    "-o", probe], check=True, timeout=60)
+    result = subprocess.run([bindir / "wkhtmltopdf", "-q", source, report], timeout=15,
+                            env={**os.environ, "DYLD_INSERT_LIBRARIES": str(probe)},
+                            stderr=subprocess.PIPE)
+    if result.returncode or not report.is_file():
+        raise ValueError(f"PDF output failed: {result.returncode} {result.stderr!r}")
 
 
 def smoke(bindir):
@@ -65,6 +94,7 @@ def smoke(bindir):
             if not any("Courier" in font[3] for font in doc[0].get_fonts()):
                 raise ValueError("CSS font selection failed")
         check_web_fonts(bindir, root)
+        check_no_printer_query(bindir, root)
         subprocess.run([bindir / "wkhtmltoimage", "-q", source, image],
                        check=True, timeout=15)
         with pymupdf.open(image) as doc:

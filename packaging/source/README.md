@@ -169,6 +169,10 @@ python3 packaging/source/macos-smoke.py "$BUILD/app/bin"
 python3 packaging/source/https-smoke.py "$BUILD/app/bin/wkhtmltopdf" "$(brew --prefix openssl@3)/bin/openssl"
 ```
 
+The smoke test also fails if PDF output queries a printer. macOS keeps a copy of the printer description for each query, so repeated conversions in one process would keep growing.
+
+冒烟测试还会检查输出 PDF 时是否查询打印机。macOS 每次查询都会保留一份打印机描述数据，在同一进程中反复转换时内存会持续增长。
+
 The HTTPS probe uses a temporary self-signed certificate on loopback. It checks both TLS 1.2 and TLS 1.3, including a JavaScript subresource and the resulting PDF text. It does not test certificate trust. The existing loader ignores SSL errors.
 
 HTTPS 测试在本机回环地址使用一次性自签证书，分别验证 TLS 1.2、TLS 1.3、脚本子资源和最终 PDF 文本。现有加载器会忽略 SSL 错误，此测试不验证证书信任。

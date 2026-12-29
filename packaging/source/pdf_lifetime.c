@@ -8,6 +8,7 @@
 #include <unistd.h>
 #ifdef __APPLE__
 #include <mach/mach.h>
+#include <malloc/malloc.h>
 #endif
 #include <wkhtmltox/pdf.h>
 #ifdef __GLIBC__
@@ -22,6 +23,11 @@ static void heap_sample(int conversions) {
     struct mallinfo2 m = mallinfo2();
     fprintf(stderr, "PDF heap conversions=%d allocated=%zu free=%zu mapped=%zu\n",
             conversions, m.uordblks, m.fordblks, m.hblkhd);
+#elif defined(__APPLE__)
+    malloc_statistics_t m;
+    malloc_zone_statistics(NULL, &m);
+    fprintf(stderr, "PDF heap conversions=%d blocks=%u allocated=%zu\n",
+            conversions, m.blocks_in_use, m.size_in_use);
 #else
     (void)conversions;
 #endif

@@ -293,6 +293,49 @@
  
              [window orderOut:window];
              // Unfortunately it is not as easy as just hiding the window, we need
+--- a/src/gui/painting/qprinter.cpp
++++ b/src/gui/painting/qprinter.cpp
+@@ -601,6 +601,7 @@
+       d_ptr(new QPrinterPrivate(this))
+ {
+     init(mode);
++#ifndef Q_WS_MAC
+     QPrinterInfo defPrn(QPrinterInfo::defaultPrinter());
+     if (!defPrn.isNull()) {
+         setPrinterName(defPrn.printerName());
+@@ -609,6 +610,7 @@
+                && d_ptr->paintEngine->type() != QPaintEngine::MacPrinter) {
+         setOutputFormat(QPrinter::PdfFormat);
+     }
++#endif
+ }
+ 
+ /*!
+@@ -621,6 +623,9 @@
+       d_ptr(new QPrinterPrivate(this))
+ {
+     init(mode);
++#ifdef Q_WS_MAC
++    setOutputFormat(QPrinter::NativeFormat);
++#endif
+     setPrinterName(printer.printerName());
+ }
+ 
+@@ -637,7 +642,14 @@
+     Q_D(QPrinter);
+ 
+     d->printerMode = mode;
++#ifdef Q_WS_MAC
++    // PDF output needs no printer. The native engine reads the default
++    // printer's description, and PrintCore keeps a copy for every session.
++    d->outputFormat = QPrinter::PdfFormat;
++    d->validPrinter = true;
++#else
+     d->outputFormat = QPrinter::NativeFormat;
++#endif
+     d->createDefaultEngines();
+ 
+ #ifndef QT_NO_PRINTPREVIEWWIDGET
 --- a/src/gui/text/qfontdatabase.cpp
 +++ b/src/gui/text/qfontdatabase.cpp
 @@ -701,7 +701,7 @@

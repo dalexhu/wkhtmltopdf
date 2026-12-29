@@ -29,7 +29,11 @@
 #include <QWebFrame>
 
 #include <QHash>
+#include <QThread>
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 #include "dllbegin.inc"
 /**
  * \page pagesettings Setting
@@ -288,14 +292,19 @@ CAPI(const char *) wkhtmltopdf_version() {
 /**
  * \brief Setup wkhtmltopdf
  *
- * Must be called before any other functions.
+ * Must be called before any other functions. After \ref wkhtmltopdf_deinit it may
+ * be called again, but only from the thread that made the first call.
  *
- * \param use_graphics Should we use a graphics system
+ * \param use_graphics Should we use a graphics system. Only the first call in a process
+ * has an effect.
  * \returns 1 on success and 0 otherwise
  *
  * \sa wkhtmltopdf_deinit
  */
 CAPI(int) wkhtmltopdf_init(int use_graphics) {
+	// Qt delivers events on the thread that created the application, so a
+	// conversion started from another one would never finish.
+	if (usage == 0 && a && a == qApp && a->thread() != QThread::currentThread()) return 0;
 	++usage;
 
 	if (qApp == 0) {
@@ -328,6 +337,13 @@ CAPI(int) wkhtmltopdf_init(int use_graphics) {
 		a->setApplicationName(x);
 		MyLooksStyle * style = new MyLooksStyle();
 		a->setStyle(style);
+#ifdef Q_OS_WIN
+		// The application outlives deinit and owns window procedures in this
+		// library, so FreeLibrary must not unload it.
+		HMODULE self;
+		GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+			reinterpret_cast<LPCWSTR>(&wkhtmltopdf_init), &self);
+#endif
 	}
 	return 1;
 }
@@ -336,7 +352,8 @@ CAPI(int) wkhtmltopdf_init(int use_graphics) {
  * \brief Deinit wkhtmltopdf
  *
  * Free up resources used by wkhtmltopdf, when this has been called no other
- * wkhtmltopdf function can be called.
+ * wkhtmltopdf function can be called until \ref wkhtmltopdf_init is called again.
+ * The Qt application created by the library is kept until the process exits.
  *
  * \returns 1 on success and 0 otherwise
  *
@@ -352,8 +369,9 @@ CAPI(int) wkhtmltopdf_deinit() {
 		for (int layer = 0; layer < 4; ++layer)
 			QCoreApplication::sendPostedEvents(0, QEvent::DeferredDelete);
 	}
-	delete a;
-	a = 0;
+	// Qt frees WebKit's string tables along with the application, but the
+	// static tag names keep pointing at them. A later init would then render
+	// style and script source as text, so keep the application for reuse.
 	return 1;
 }
 

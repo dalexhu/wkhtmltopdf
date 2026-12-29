@@ -22,6 +22,8 @@ include(../../common.pri)
 include(lib.pri)
 
 DEF_FILE = lib.def
+# The Qt application outlives deinit, so dlclose must not unload its code.
+!windows:!macx: QMAKE_LFLAGS += -Wl,-z,nodelete
 CONFIG(static, shared|static): DEFINES += QT_NODLL
 
 headers.target=headers

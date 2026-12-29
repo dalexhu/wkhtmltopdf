@@ -21,9 +21,12 @@ def run(*args, **kwargs):
 
 
 if __name__ == "__main__":
-    os.environ["PATH"] = str(Path(sys.argv[1]).resolve()) + os.pathsep + os.environ["PATH"]
+    bindir = Path(sys.argv[1]).resolve()
+    os.environ["PATH"] = str(bindir) + os.pathsep + os.environ["PATH"]
+    os.environ.setdefault("WK_TEST_LIBRARY", str(bindir / "wkhtmltox.dll"))
     regression.run = run
     suite = unittest.TestSuite(map(regression.Regression, (
+        "test_library_restart",
         "test_nested_table_keeps_last_row",
         "test_nested_table_in_shared_row_keeps_last_row",
         "test_unicode_option_paths",

@@ -1,4 +1,5 @@
 """Native Windows smoke tests of a freshly unpacked source build."""
+import _ctypes
 import ctypes
 from pathlib import Path
 import re
@@ -51,6 +52,15 @@ for api, kind, key in (("wkhtmltopdf", "object", b"load.mediaLoadErrorHandling")
             raise RuntimeError(f"{api} media policy did not round-trip")
     finally:
         getattr(lib, f"{api}_destroy_{kind}_settings")(obj)
+
+# The Qt application outlives shutdown, so its window procedures must stay loaded.
+if not lib.wkhtmltopdf_init(0) or not lib.wkhtmltopdf_deinit():
+    raise RuntimeError("Library start-up or shutdown failed")
+_ctypes.FreeLibrary(lib._handle)
+module = ctypes.WinDLL("kernel32").GetModuleHandleW
+module.argtypes, module.restype = [ctypes.c_wchar_p], ctypes.c_void_p
+if not module(str(dll)):
+    raise RuntimeError("The DLL was unloaded while its Qt application exists")
 
 
 def page_count(report):

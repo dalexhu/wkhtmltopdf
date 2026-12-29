@@ -75,7 +75,11 @@ When comparing archived reports, restore the original images, fonts, page size a
 
 The [Linux C API test](pdf_lifetime.c) reuses one process for 56 conversions. It measures resident memory growth after eight warm-up runs against the total size of the remaining PDFs. Keep calling `wkhtmltopdf_destroy_converter` after consuming each result. When the library creates its own Qt application, it now processes deferred deletions before creating the next PDF converter.
 
+The library can be initialized again after `wkhtmltopdf_deinit`, but only from the thread that made the first call. On any other thread `wkhtmltopdf_init` returns 0. Shutdown releases the converters but keeps the Qt application until the process exits, because WebKit cannot recover its element names once Qt has freed them. A host program therefore cannot create its own `QApplication` afterwards, and the library stays loaded after `dlclose` or `FreeLibrary`. The regression suite checks the text and images of every cycle.
+
 [Linux C 接口测试](pdf_lifetime.c)在同一进程中转换 56 次，预热 8 次后比较常驻内存增量与后续 PDF 的总体积。每次读取结果后仍需调用 `wkhtmltopdf_destroy_converter`。由库创建 Qt 应用时，会在创建下一个 PDF 转换器前处理延迟释放的对象。
+
+调用 `wkhtmltopdf_deinit` 后，可以再次初始化，但必须在首次初始化的线程中进行，在其他线程调用 `wkhtmltopdf_init` 会返回 0。关闭时会释放转换器，但 Qt 应用保留到进程退出，因为 Qt 释放相关数据后，WebKit 无法恢复元素名称。因此宿主程序之后不能再创建自己的 `QApplication`，调用 `dlclose` 或 `FreeLibrary` 后动态库也仍保持加载。回归测试会核对每一轮的文字和图片。
 
 For a longer C API test, run `WK_TEST_SOAK=1 bash packaging/source/check.sh` in the Linux build container. The additional `pdf_lifetime --soak` invocation initializes the library once, renders 20,000 synthetic canvas documents and destroys each converter after reading its PDF. It samples process RSS every 128 conversions and at completion. The test fails if any sample grows by 32 MiB or more relative to the first sample. This is a regression budget. Sampling can miss transient peaks and slow leaks.
 
@@ -105,9 +109,9 @@ The final Docker command checks the checksum, installs the package without recom
 
 ## Windows x64
 
-The [Windows workflow](../../.github/workflows/windows-source.yml) cross-compiles OpenSSL, Qt, WebKit, both tools and the DLL with MinGW-w64 in Debian 12. A Windows Server 2025 job unpacks the portable ZIP, checks the PE architecture and C exports, exercises both media settings, and renders a two-document PDF, a table with a forced page break and trailing rowspan, and a PNG. It also runs the nested table regressions and checks Unicode paths and text in command-line options. Arguments read with `--read-args-from-stdin` still use the active Windows code page. Download `source-windows-x64` for the tested ZIP and SHA-256 file. The intermediate `windows-cross` artifact is unverified. This job does not publish a release.
+The [Windows workflow](../../.github/workflows/windows-source.yml) cross-compiles OpenSSL, Qt, WebKit, both tools and the DLL with MinGW-w64 in Debian 12. A Windows Server 2025 job unpacks the portable ZIP, checks the PE architecture and C exports, exercises both media settings, and renders a two-document PDF, a table with a forced page break and trailing rowspan, and a PNG. It also runs the nested table and library restart regressions and checks Unicode paths and text in command-line options. Arguments read with `--read-args-from-stdin` still use the active Windows code page. Download `source-windows-x64` for the tested ZIP and SHA-256 file. The intermediate `windows-cross` artifact is unverified. This job does not publish a release.
 
-[Windows 流水线](../../.github/workflows/windows-source.yml)在 Debian 12 上利用 MinGW-w64 交叉编译 OpenSSL、Qt、WebKit、两个命令行工具和 DLL。Windows Server 2025 运行器解压便携包，检查 x64 架构及 C 导出符号，验证两个媒体错误设置、多文档 PDF、跨行分页和 PNG，并运行嵌套表格回归测试，检查命令行选项中的 Unicode 路径和文字。通过 `--read-args-from-stdin` 读入的参数仍使用 Windows 当前代码页。请下载验证后的 `source-windows-x64`（ZIP 和 SHA-256），`windows-cross` 是测试前的中间产物。此任务不发布正式版本。
+[Windows 流水线](../../.github/workflows/windows-source.yml)在 Debian 12 上利用 MinGW-w64 交叉编译 OpenSSL、Qt、WebKit、两个命令行工具和 DLL。Windows Server 2025 运行器解压便携包，检查 x64 架构及 C 导出符号，验证两个媒体错误设置、多文档 PDF、跨行分页和 PNG，并运行嵌套表格和动态库重复初始化的回归测试，检查命令行选项中的 Unicode 路径和文字。通过 `--read-args-from-stdin` 读入的参数仍使用 Windows 当前代码页。请下载验证后的 `source-windows-x64`（ZIP 和 SHA-256），`windows-cross` 是测试前的中间产物。此任务不发布正式版本。
 
 From a fresh checkout without submodules on Linux, use the following commands. Always start with an empty build directory. The Windows build writes into the disposable Qt tree.
 

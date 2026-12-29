@@ -1,4 +1,5 @@
 """Offline regression checks for the Linux source builds."""
+import base64
 import ctypes as c
 import http.server
 import os
@@ -6,6 +7,7 @@ from pathlib import Path
 import re
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -28,6 +30,59 @@ def png():
             + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 48, 8, 2, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress((b"\0" + b"\xff\0\0" * 64) * 48))
             + chunk(b"IEND", b""))
+
+
+# Runs in its own process because the library keeps state until the process exits.
+RESTART = r"""
+import ctypes as c
+from pathlib import Path
+import sys
+import threading
+
+lib, out = c.CDLL(sys.argv[1]), Path(sys.argv[2])
+html = sys.stdin.buffer.read()
+for name in ("wkhtmltopdf_create_global_settings", "wkhtmltopdf_create_object_settings",
+             "wkhtmltopdf_create_converter", "wkhtmltoimage_create_global_settings",
+             "wkhtmltoimage_create_converter"):
+    getattr(lib, name).restype = c.c_void_p
+
+
+def save(app, converter, path):
+    data = c.POINTER(c.c_ubyte)()
+    get_output = getattr(lib, app + "_get_output")
+    get_output.restype = c.c_long
+    assert getattr(lib, app + "_convert")(converter) == 1
+    size = get_output(converter, c.byref(data))
+    path.write_bytes(c.string_at(data, size))
+    getattr(lib, app + "_destroy_converter")(converter)
+
+
+for cycle in range(3):
+    assert lib.wkhtmltopdf_init(0) == 1
+    pdf = c.c_void_p(lib.wkhtmltopdf_create_converter(
+        c.c_void_p(lib.wkhtmltopdf_create_global_settings())))
+    lib.wkhtmltopdf_add_object(
+        pdf, c.c_void_p(lib.wkhtmltopdf_create_object_settings()), html)
+    save("wkhtmltopdf", pdf, out / f"{cycle}.pdf")
+    settings = c.c_void_p(lib.wkhtmltoimage_create_global_settings())
+    assert lib.wkhtmltoimage_set_global_setting(settings, b"fmt", b"png") == 1
+    image = c.c_void_p(lib.wkhtmltoimage_create_converter(settings, html))
+    save("wkhtmltoimage", image, out / f"{cycle}.png")
+    assert lib.wkhtmltopdf_deinit() == 1
+
+# Events are delivered on the first thread only, so another one must be refused.
+refused = []
+thread = threading.Thread(target=lambda: refused.append(lib.wkhtmltopdf_init(0)))
+thread.start()
+thread.join()
+assert refused == [0]
+
+# The Qt application outlives shutdown, so its code must stay loaded.
+if sys.platform.startswith("linux"):
+    import _ctypes
+    _ctypes.dlclose(lib._handle)
+    assert "libwkhtmltox" in Path("/proc/self/maps").read_text()
+"""
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -552,6 +607,24 @@ class Regression(unittest.TestCase):
             for mode in (b"abort", b"ignore", b"skip"):
                 with self.subTest(app=app, mode=mode):
                     self.settings(app, kind, prefix + b"mediaLoadErrorHandling", mode)
+
+    def test_library_restart(self):
+        """Styles, scripts and images must still work after shutdown and a new init."""
+        logo = "data:image/png;base64," + base64.b64encode(png()).decode()
+        html = ("<style>.hidden{display:none}</style><p class=hidden>UNSTYLED</p>"
+                f"<p id=text>NOSCRIPT</p><img src='{logo}'><script>"
+                "document.getElementById('text').innerHTML='SCRIPT'</script>").encode()
+        run(sys.executable, "-c", RESTART,
+            os.environ.get("WK_TEST_LIBRARY", "libwkhtmltox.so"), self.dir, data=html)
+        first = (self.dir / "0.png").read_bytes()
+        self.assertTrue(first.startswith(b"\x89PNG"))
+        for cycle in range(3):
+            with self.subTest(cycle=cycle):
+                report = self.dir / f"{cycle}.pdf"
+                text = run("pdftotext", report, "-").stdout.decode()
+                self.assertEqual(text.split(), ["SCRIPT"])
+                self.assertIn(b"/Subtype /Image", report.read_bytes())
+                self.assertEqual((self.dir / f"{cycle}.png").read_bytes(), first)
 
     def test_missing_web_font(self):
         # Print layout requests the font again after the page network manager is disposed.

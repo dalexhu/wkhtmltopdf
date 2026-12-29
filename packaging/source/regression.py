@@ -32,6 +32,13 @@ def png():
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.server.paths.append(self.path)
+        if self.path == "/cookie":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Set-Cookie", "report=sample; Path=/")
+            self.end_headers()
+            self.wfile.write(b"<p>Cookie test</p>")
+            return
         if self.path == "/redirect":
             self.send_response(302)
             self.send_header("Location", "/missing")
@@ -64,6 +71,14 @@ class Regression(unittest.TestCase):
         threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
         self.paths = server.paths
         return f"http://127.0.0.1:{server.server_port}"
+
+    def test_shared_cookie_jar(self):
+        origin = self.server()
+        jar = self.dir / "cookies.txt"
+        run("wkhtmltopdf", "--cookie-jar", jar, origin + "/cookie",
+            origin + "/cookie", self.pdf)
+        self.assertIn(b"report=sample", jar.read_bytes())
+        self.assertEqual(run("pdftotext", self.pdf, "-").stdout.count(b"Cookie test"), 2)
 
     def test_default_header_help(self):
         help_text = b" ".join(run("wkhtmltopdf", "-H").stdout.split())
@@ -156,6 +171,55 @@ class Regression(unittest.TestCase):
                         f"<div style='height:466px'>start</div>{extra}</body>")
                 self.assertEqual(self.square_pages(html), expected)
 
+    def test_nested_table_keeps_last_row(self):
+        # A preceding table pushes the next table down after its initial layout.
+        # Count every caption, including the one just before the outer footer.
+        for height in (424, 471, 800):
+            rows = "".join(
+                '<tr style="page-break-inside:avoid"><td style="page-break-inside:avoid">'
+                f'<div style="height:{height + (i % 3) * 10}px"></div>'
+                f'<table><tr><td>ROW{i}END</td></tr></table></td></tr>' for i in range(6))
+            html = ('<style>table{border-spacing:0}td{padding:0}</style>'
+                    '<table><tr><td><div style="height:1190px">TOP</div></td></tr>'
+                    '<tr><td><table><tr><td><div style="height:400px">First</div>'
+                    '</td></tr></table></td></tr>'
+                    f'<tr><td><table>{rows}</table></td></tr>'
+                    '<tr><td><div style="height:640px">LAST</div></td></tr></table>')
+            run("wkhtmltopdf", "-q", "--javascript-delay", "0", "-", self.pdf, data=html.encode())
+            text = run("pdftotext", "-raw", self.pdf, "-").stdout
+            self.assertEqual(re.findall(rb"ROW(\d+)END", text),
+                             [str(i).encode() for i in range(6)], height)
+            self.assertEqual(text.count(b"LAST"), 1)
+
+    def test_nested_table_in_shared_row_keeps_last_row(self):
+        # Sibling cells and rowspans must grow with the repaginated nested table.
+        def nested(height, tag, count):
+            return "<table>" + "".join(
+                '<tr style="page-break-inside:avoid"><td style="page-break-inside:avoid">'
+                f'<div style="height:{height + (i % 3) * 10}px"></div>'
+                f'<table><tr><td>{tag}{i}END</td></tr></table></td></tr>' for i in range(count)) + "</table>"
+
+        for height in (424, 471, 800):
+            first = nested(height, "ROW", 6)
+            second = nested(height + 37, "COL", 5)
+            for name, top, rows in (
+                ("left", "<td>SIDE</td>", f"<tr><td>{first}</td><td>SIDE</td></tr>"),
+                ("both", "<td>SIDE</td>", f"<tr><td>{first}</td><td>{second}</td></tr>"),
+                ("side rowspan", '<td rowspan="3">SIDE</td>', f"<tr><td>{first}</td></tr>"),
+                ("nested rowspan", "<td>SIDE</td>",
+                 f'<tr><td rowspan="2">{first}</td><td>{second}</td></tr><tr><td>SIDE</td></tr>'),
+            ):
+                with self.subTest(height=height, layout=name):
+                    html = ('<style>table{border-spacing:0}td{padding:0 4px}</style>'
+                            f'<table><tr><td><div style="height:1190px">TOP</div></td>{top}</tr>'
+                            '<tr><td><div style="height:400px">First</div></td></tr>'
+                            f'{rows}<tr><td><div style="height:640px">LAST</div></td></tr></table>')
+                    run("wkhtmltopdf", "-q", "--javascript-delay", "0", "-", self.pdf, data=html.encode())
+                    text = run("pdftotext", "-raw", self.pdf, "-").stdout
+                    found = re.findall(rb"(?:ROW|COL|SIDE|LAST)(?:\d+END)?", text)
+                    self.assertCountEqual(found, re.findall(
+                        rb"(?:ROW|COL|SIDE|LAST)(?:\d+END)?", html.encode()))
+
     def test_trailing_rowspan(self):
         # An implicit grid row can lack a RenderTableRow.
         self.assertEqual(self.table_pages({}, span=True), self.table_pages({}))
@@ -222,7 +286,9 @@ class Regression(unittest.TestCase):
                          status=1 if policy == "abort" else 0)
             self.assertIn(b"Blocked access", result.stderr)
             self.assertNotIn(b"ProtocolUnknownError", result.stderr)
-            self.assertNotIn(b"/Subtype /Image", self.pdf.read_bytes())
+            # Cocoa paints a 16x16 missing-image icon. Reject the actual 64x48 fixture.
+            images = run("pdfimages", "-list", self.pdf).stdout
+            self.assertNotRegex(images, rb"image\s+64\s+48\s+")
 
     def test_link_targets(self):
         source = self.dir / "links.html"
@@ -361,7 +427,7 @@ class Regression(unittest.TestCase):
                 self.assertNotIn(b"secret123", err)
 
     def settings(self, app, kind, name, value, alias=None):
-        lib = c.CDLL("libwkhtmltox.so")
+        lib = c.CDLL(os.environ.get("WK_TEST_LIBRARY", "libwkhtmltox.so"))
         create = getattr(lib, f"{app}_create_{kind}_settings")
         create.restype = c.c_void_p
         obj = c.c_void_p(create())
@@ -381,6 +447,14 @@ class Regression(unittest.TestCase):
             for mode in (b"abort", b"ignore", b"skip"):
                 with self.subTest(app=app, mode=mode):
                     self.settings(app, kind, prefix + b"mediaLoadErrorHandling", mode)
+
+    def test_missing_web_font(self):
+        # Print layout requests the font again after the page network manager is disposed.
+        source = self.dir / "font.html"
+        source.write_text("<style>@font-face{font-family:Missing;src:url(missing.ttf)}"
+                          "p{font-family:Missing}</style><p>BODY</p>")
+        result = run("wkhtmltopdf", "--enable-local-file-access", source, self.pdf, status=1)
+        self.assertIn(b"ContentNotFoundError", result.stderr)
 
     def test_smart_width(self):
         self.settings("wkhtmltoimage", "global", b"smartWidth", b"false")

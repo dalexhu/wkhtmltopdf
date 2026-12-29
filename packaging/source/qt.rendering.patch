@@ -5,10 +5,10 @@
          int pageLogicalHeight = layoutState->m_pageLogicalHeight;
          int pageOffset = 0;
 +        int groupStart = 0;
- 
+
          for (int r = 0; r < totalRows; ++r) {
              m_rowPos[r] += pageOffset;
-@@ -530,11 +531,30 @@
+@@ -530,17 +531,39 @@
                  }
              }
              int requiredHeight = max(logicalRowHeights[r], rowRequiredHeight);
@@ -43,6 +43,103 @@
              }
          }
          m_rowPos[totalRows] += pageOffset;
+     }
+
++    int paginationGrowth = 0;
+     for (int r = 0; r < totalRows; r++) {
++        int rowGrowth = 0;
++        m_rowPos[r] += paginationGrowth;
+         // Set the row's x/y position and width/height.
+         if (RenderTableRow* rowRenderer = m_grid[r].rowRenderer) {
+             rowRenderer->setLocation(0, m_rowPos[r]);
+@@ -560,5 +583,6 @@
+             if (cell->rowSpan() == 1) {
+                 rHeight = logicalRowHeights[rindx];
+             } else {
+-                rHeight = m_rowPos[rindx + cell->rowSpan()] - m_rowPos[rindx] - vspacing;
++                // The end row has not received the accumulated offset yet.
++                rHeight = m_rowPos[rindx + cell->rowSpan()] + paginationGrowth - m_rowPos[rindx] - vspacing;
+             }
+@@ -576,6 +600,11 @@
+             // not necessarily flex.  WinIE is crazy and inconsistent, and we can't hope to
+             // match the behavior perfectly, but we'll continue to refine it as we discover new
+             // bugs. :)
++            // A nested table can grow when its cell moves relative to the page. A
++            // spanning cell keeps that growth until its last row is sized.
++            bool paginated = style()->isHorizontalWritingMode() && view()->layoutState()->pageLogicalHeight();
++            int contentHeight = cell->logicalHeight() - cell->intrinsicPaddingBefore() - cell->intrinsicPaddingAfter();
++            bool keepsGrowth = paginated && r > rindx && cell->logicalHeight() > rHeight;
+             bool cellChildrenFlex = false;
+             bool flexAllChildren = cell->style()->logicalHeight().isFixed()
+                 || (!table()->style()->logicalHeight().isAuto() && rHeight != cell->logicalHeight());
+@@ -658,4 +687,8 @@
+             int intrinsicPaddingAfter = rHeight - logicalHeightWithoutIntrinsicPadding - intrinsicPaddingBefore;
++            if (keepsGrowth) {
++                intrinsicPaddingBefore = max(0, intrinsicPaddingBefore);
++                intrinsicPaddingAfter = max(0, rHeight - logicalHeightWithoutIntrinsicPadding - intrinsicPaddingBefore);
++            }
+             cell->setIntrinsicPaddingBefore(intrinsicPaddingBefore);
+             cell->setIntrinsicPaddingAfter(intrinsicPaddingAfter);
+
+@@ -675,9 +708,19 @@
+
+             cell->layoutIfNeeded();
+
+-            // FIXME: Make pagination work with vertical tables.
+-            if (style()->isHorizontalWritingMode() && view()->layoutState()->pageLogicalHeight() && cell->height() != rHeight)
+-                cell->setHeight(rHeight); // FIXME: Pagination might have made us change size.  For now just shrink or grow the cell to fit without doing a relayout.
++            // Keep the extra height after repagination, or the next row can cover
++            // the final printed page.
++            if (paginated && cell->height() != rHeight) {
++                keepsGrowth |= cell->height() - intrinsicPaddingBefore - intrinsicPaddingAfter > contentHeight;
++                if (keepsGrowth && cell->height() > rHeight) {
++                    int slack = min(intrinsicPaddingAfter, cell->height() - rHeight);
++                    cell->setIntrinsicPaddingAfter(intrinsicPaddingAfter - slack);
++                    cell->setHeight(cell->height() - slack);
++                    if (rindx + cell->rowSpan() - 1 == r)
++                        rowGrowth = max(rowGrowth, cell->height() - rHeight);
++                } else
++                    cell->setHeight(rHeight);
++            }
+
+             IntSize childOffset(cell->x() - oldCellRect.x(), cell->y() - oldCellRect.y());
+             if (childOffset.width() || childOffset.height()) {
+@@ -688,6 +731,27 @@
+                 // repaint ourselves (and the child) anyway.
+                 if (!table()->selfNeedsLayout() && cell->checkForRepaintDuringLayout())
+                     cell->repaintDuringLayoutIfMoved(oldCellRect);
++            }
++        }
++
++        if (!rowGrowth)
++            continue;
++        paginationGrowth += rowGrowth;
++        if (RenderTableRow* rowRenderer = m_grid[r].rowRenderer)
++            rowRenderer->setLogicalHeight(logicalRowHeights[r] + rowGrowth);
++        // Extend the other cells that end here without moving their contents,
++        // which could paginate them again.
++        for (int c = 0; c < nEffCols; c++) {
++            CellStruct& cs = cellAt(r, c);
++            RenderTableCell* cell = cs.primaryCell();
++            if (!cell || cs.inColSpan || cell->row() + cell->rowSpan() - 1 != r)
++                continue;
++            int cellHeight = m_rowPos[r + 1] + paginationGrowth - m_rowPos[cell->row()] - vspacing;
++            if (cell->rowSpan() == 1)
++                cellHeight = logicalRowHeights[r] + rowGrowth;
++            if (cell->height() < cellHeight) {
++                cell->setIntrinsicPaddingAfter(cell->intrinsicPaddingAfter() + cellHeight - cell->height());
++                cell->setHeight(cellHeight);
+             }
+         }
+     }
+@@ -698,6 +762,7 @@
+
+     ASSERT(!needsLayout());
+
++    m_rowPos[totalRows] += paginationGrowth;
+     setLogicalHeight(m_rowPos[totalRows]);
+
+     // Now that our height has been determined, add in overflow from cells.
 --- a/src/gui/painting/qprintengine_pdf.cpp
 +++ b/src/gui/painting/qprintengine_pdf.cpp
 @@ -58,6 +58,7 @@
@@ -192,3 +289,14 @@
 +        if (!previous || (idx && previous >= 0x2f00 && previous <= 0x2fd5
 +            && uc >= 0x4e00 && uc <= 0x9fff && QChar::decomposition(previous) == QString(ch)))
              reverseMap[idx] = uc;
+--- a/src/3rdparty/webkit/Source/WebCore/platform/graphics/qt/FontCacheQt.cpp
++++ b/src/3rdparty/webkit/Source/WebCore/platform/graphics/qt/FontCacheQt.cpp
+@@ -98,5 +98,7 @@
+ SimpleFontData* FontCache::getLastResortFallbackFont(const FontDescription& fontDescription)
+ {
+     const AtomicString fallbackFamily = QFont(fontDescription.family().family()).lastResortFamily();
+-    return getCachedFontData(new FontPlatformData(fontDescription, fallbackFamily));
++    // The cache copies the key on insertion and never owns the input pointer.
++    FontPlatformData fallbackFont(fontDescription, fallbackFamily);
++    return getCachedFontData(&fallbackFont);
+ }

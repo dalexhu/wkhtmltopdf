@@ -53,6 +53,18 @@ The [rendering patch](qt.rendering.patch) applies to the verified Qt source befo
 
 ## Pagination and repeated conversions · 分页与重复转换
 
+The nested table regressions check every caption and the footer after a cell grows during pagination, including cells that share their row with other columns or span rows. On Linux, use the following command for a two-hour test with eight concurrent CLI processes. Install Poppler utilities, GNU coreutils and a CJK font first.
+
+嵌套表格回归用例检查跨页单元格增高后每行标题和表尾是否完整。在 Linux 上安装 Poppler 工具、GNU coreutils 和中文字体后，用以下命令启动 8 路并发、持续两小时的测试。
+
+```bash
+bash packaging/source/stress.sh /usr/bin/wkhtmltopdf 8 7200
+```
+
+Each process renders a unique two-page Chinese report. The script checks its text and page count, then logs the elapsed seconds, completed conversions and Linux MemAvailable in KiB after each batch. Run on an isolated host to limit interference. This measures repeated CLI invocations, not memory retention within a long-lived library process.
+
+每个进程转换带独立标识的两页中文报表。脚本检查文字和页数，每轮记录累计秒数、完成次数和系统可用内存（KiB）。建议在独立环境运行。该测试覆盖重复启动命令行进程，无法判断常驻进程调用动态库时的内存增长。
+
 A final table row that fits exactly no longer reserves space for another row. For normal horizontal documents, the print layout also checks whether only the bottom body margin extends onto the last sheet. The regression suite covers positioned text, forced breaks and painted blocks without text.
 
 表格末行恰好排满页面时，不再为下一行预留空间。普通横排文档还会检查是否只有正文下边距延伸到最后一页。回归测试涵盖定位文字、强制分页和无文字的色块。
@@ -64,6 +76,22 @@ When comparing archived reports, restore the original images, fonts, page size a
 The [Linux C API test](pdf_lifetime.c) reuses one process for 56 conversions. It measures resident memory growth after eight warm-up runs against the total size of the remaining PDFs. Keep calling `wkhtmltopdf_destroy_converter` after consuming each result. When the library creates its own Qt application, it now processes deferred deletions before creating the next PDF converter.
 
 [Linux C 接口测试](pdf_lifetime.c)在同一进程中转换 56 次，预热 8 次后比较常驻内存增量与后续 PDF 的总体积。每次读取结果后仍需调用 `wkhtmltopdf_destroy_converter`。由库创建 Qt 应用时，会在创建下一个 PDF 转换器前处理延迟释放的对象。
+
+For a longer C API test, run `WK_TEST_SOAK=1 bash packaging/source/check.sh` in the Linux build container. The additional `pdf_lifetime --soak` invocation initializes the library once, renders 20,000 synthetic canvas documents and destroys each converter after reading its PDF. It samples process RSS every 128 conversions and at completion. The test fails if any sample grows by 32 MiB or more relative to the first sample. This is a regression budget. Sampling can miss transient peaks and slow leaks.
+
+在 Linux 构建容器中运行 `WK_TEST_SOAK=1 bash packaging/source/check.sh` 可追加 C 接口长测。`pdf_lifetime --soak` 在同一进程中只初始化一次库，连续转换 20,000 份合成画布文档，每次读取 PDF 后销毁转换器。每 128 次和最后一次转换后采样进程常驻内存，任一采样值比首次采样高出 32 MiB 或以上即判定失败。采样可能遗漏瞬时峰值或缓慢泄漏。
+
+With glibc 2.33 or newer, the test also records allocator statistics. The final trim occurs only after library shutdown. Compare the following two runs on the same Linux build to distinguish fixed startup costs from losses that scale with conversion count. Inspect the loss records even when Valgrind exits successfully. Its allocator changes RSS, so these two diagnostic modes skip the RSS threshold.
+
+glibc 2.33 及以上版本还会记录分配器统计，仅在库关闭后尝试归还空闲页。在同一 Linux 构建上比较下面两次运行，检查泄漏记录是否随转换次数增长。即使 Valgrind 正常退出也要检查日志。诊断模式下分配器不同，因此跳过 RSS 阈值检查。
+
+```bash
+for mode in memcheck-short memcheck; do
+  valgrind --smc-check=all-non-file --leak-check=full \
+    --show-leak-kinds=definite,indirect --num-callers=24 \
+    --log-file="$mode.log" ./pdf_lifetime "--$mode"
+done
+```
 
 ## Test packages · 测试包
 
@@ -118,3 +146,29 @@ The [0.12.6.1 baseline](https://github.com/dalexhu/wkhtmltopdf/actions/runs/5200
 Use trusted inputs only. The old WebKit engine remains in use. New request debug lines omit URL paths, credentials and queries. Page scripts and existing error messages may still emit sensitive data.
 
 仅处理可信输入。当前仍使用旧版 WebKit。新增的请求调试信息省略路径、凭据和查询参数，页面脚本及已有报错仍可能包含敏感内容。
+
+## Experimental macOS ARM64 build · macOS ARM64 实验构建
+
+Run on Apple Silicon with Apple Clang, Homebrew OpenSSL 3 and the same Qt archive as the Linux workflow. The script checks the pinned digest, uses a fresh build directory and keeps Qt changes private to that directory. The binaries link to the local OpenSSL installation. They are not portable app bundles.
+
+请使用原生 ARM64 终端、Apple Clang、Homebrew OpenSSL 3 和 Linux 流水线使用的同一份 Qt 压缩包。脚本核对 SHA-256 后在新的临时目录内构建，不修改 Qt 子模块。程序动态链接本机的 OpenSSL 3，不能直接当作独立安装包分发。
+
+```bash
+bash packaging/source/macos-arm64.sh build/qt.tar.gz
+```
+
+Set `BUILD` to the printed build directory. Run from the repository root with Python, PyMuPDF, Poppler and qpdf available.
+
+将 `BUILD` 设为输出的构建目录。确认已安装 Python、PyMuPDF、Poppler 和 qpdf，然后从仓库根目录执行以下检查。
+
+```bash
+export PATH="$BUILD/app/bin:$PATH"
+export WK_TEST_LIBRARY="$BUILD/app/bin/libwkhtmltox.dylib"
+WK_TEST_CJK=1 python3 packaging/source/regression.py
+python3 packaging/source/macos-smoke.py "$BUILD/app/bin"
+python3 packaging/source/https-smoke.py "$BUILD/app/bin/wkhtmltopdf" "$(brew --prefix openssl@3)/bin/openssl"
+```
+
+The HTTPS probe uses a temporary self-signed certificate on loopback. It checks both TLS 1.2 and TLS 1.3, including a JavaScript subresource and the resulting PDF text. It does not test certificate trust. The existing loader ignores SSL errors.
+
+HTTPS 测试在本机回环地址使用一次性自签证书，分别验证 TLS 1.2、TLS 1.3、脚本子资源和最终 PDF 文本。现有加载器会忽略 SSL 错误，此测试不验证证书信任。

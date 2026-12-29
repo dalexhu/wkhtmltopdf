@@ -38,6 +38,9 @@ gcc -Wall -Werror -I"$root/include" packaging/source/callbacks.c -L"$lib" -lwkht
 timeout 30 "$tmp/callbacks"
 gcc -Wall -Werror -I"$root/include" packaging/source/pdf_lifetime.c -L"$lib" -lwkhtmltox -o "$tmp/pdf_lifetime"
 timeout 120 "$tmp/pdf_lifetime"
+if [[ ${WK_TEST_SOAK:-0} == 1 ]]; then
+  timeout 5400 "$tmp/pdf_lifetime" --soak
+fi
 
 # Qt headers and static archives are only available in the build container.
 if [[ ${1:-} != --installed ]]; then

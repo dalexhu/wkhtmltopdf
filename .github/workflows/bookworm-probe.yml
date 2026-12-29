@@ -33,11 +33,12 @@ jobs:
           sha=$(git rev-parse HEAD:qt)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           bash packaging/source/prepare-qt.sh
+          sed -i '/^    QtFreetypeData()$/i\    ~QtFreetypeData() { fprintf(stderr, "FT teardown library=%d faces=%d\\n", !!library, faces.size()); }' qt/src/gui/text/qfontengine_ft.cpp
       - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         id: cache
         with:
           path: build/qt
-          key: ${{ matrix.cache }}-${{ matrix.arch }}-${{ steps.qt.outputs.sha }}-${{ hashFiles('packaging/source/qt.*', matrix.format == 'rpm' && 'packaging/source/deps-rpm.sh' || 'packaging/source/deps.sh') }}
+          key: traceft-${{ matrix.cache }}-${{ matrix.arch }}-${{ steps.qt.outputs.sha }}-${{ hashFiles('packaging/source/qt.*', matrix.format == 'rpm' && 'packaging/source/deps-rpm.sh' || 'packaging/source/deps.sh') }}
       - name: Prepare native compiler
         run: |
           docker run -d --name compiler -v "$PWD:/src:ro" -v "$PWD/qt:/src/qt" -v "$PWD/build:/build" -w /src "$IMAGE" sleep infinity
@@ -88,6 +89,10 @@ jobs:
         run: |
           docker exec -w /build/profile -e LD_LIBRARY_PATH=/build/app/bin compiler bash -ec '
             ldd ./probe | grep libwkhtmltox
+            sed -e "/wkhtmltopdf_add_object/i assert(wkhtmltopdf_set_object_setting(obj, \"web.enableJavascript\", \"false\"));" -e "s/assert(output > 16 .*);/assert(output > 0);/" /src/packaging/source/pdf_lifetime.c > nojs.c
+            gcc -g -Wall -Werror -I/build/dist/usr/local/include nojs.c -L/build/app/bin -lwkhtmltox -o nojs
+            timeout 1200 valgrind --track-origins=yes --leak-check=full --show-leak-kinds=definite,indirect --num-callers=28 --log-file=nojs.log ./nojs --memcheck-short
+            tail -14 nojs.log
             timeout 3600 valgrind --track-origins=yes --error-limit=no --leak-check=full --show-leak-kinds=definite,indirect --num-callers=28 --log-file=origins.log ./probe --memcheck-short
             tail -14 origins.log
           '

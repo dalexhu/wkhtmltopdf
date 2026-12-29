@@ -654,6 +654,9 @@ MultiPageLoaderPrivate::MultiPageLoaderPrivate(const settings::LoadGlobal & s, i
 	outer(o), settings(s), dpi(dpi_) {
 
 	cookieJar = new MyCookieJar();
+	// Unused loaders never hand their jar to QNetworkAccessManager.
+	// setCookieJar() transfers ownership when a resource is created.
+	cookieJar->setParent(this);
 
 	if (!settings.cookieJar.isEmpty())
 		cookieJar->loadFromFile(settings.cookieJar);

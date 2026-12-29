@@ -1,12 +1,97 @@
-name: PDF resident memory and Memcheck
+name: Dual architecture PDF library soak
 on:
   push:
     branches: [verify/bookworm-93040ec]
+  workflow_dispatch:
 permissions:
-  actions: read
   contents: read
 jobs:
+  compile:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        target: [resolute, el10]
+        include:
+          - {target: resolute, image: 'ubuntu:26.04', format: deb, cache: qt-resolute}
+          - {target: el10, image: 'almalinux:10', format: rpm, cache: qt-el10}
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    env:
+      IMAGE: ${{ matrix.image }}
+      TARGET: ${{ matrix.target }}
+      FORMAT: ${{ matrix.format }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Resolve pinned Qt source
+        id: qt
+        run: |
+          sha=$(git rev-parse HEAD:qt)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          bash packaging/source/prepare-qt.sh
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        id: cache
+        with:
+          path: build/qt
+          key: ${{ matrix.cache }}-${{ matrix.arch }}-${{ steps.qt.outputs.sha }}-${{ hashFiles('packaging/source/qt.*', matrix.format == 'rpm' && 'packaging/source/deps-rpm.sh' || 'packaging/source/deps.sh') }}
+      - name: Prepare native compiler
+        run: |
+          docker run -d --name compiler -v "$PWD:/src:ro" -v "$PWD/qt:/src/qt" -v "$PWD/build:/build" -w /src "$IMAGE" sleep infinity
+          case "$ARCH:$(docker exec compiler uname -m)" in
+            amd64:x86_64|arm64:aarch64) ;;
+            *) exit 1 ;;
+          esac
+          if [[ $FORMAT == rpm ]]; then
+            docker exec compiler bash packaging/source/deps-rpm.sh
+          else
+            docker exec compiler bash packaging/source/deps.sh
+          fi
+      - name: Compile patched Qt and WebKit
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          docker exec compiler bash packaging/source/qt.sh > build/qt.log 2>&1 || {
+            grep -m 20 'error:' build/qt.log || true
+            tail -50 build/qt.log
+            exit 1
+          }
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: build/qt
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Compile wkhtmltox and check output
+        run: |
+          docker exec --env JOBS=4 compiler bash packaging/source/app.sh
+          docker exec compiler bash packaging/source/check.sh
+          tar czf "wkhtmltox-$TARGET-$ARCH.tar.gz" -C build/dist .
+      - name: Package and test in a clean target container
+        run: |
+          docker exec compiler bash "packaging/source/$FORMAT.sh"
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/build:/build:ro" -w /src \
+            "$IMAGE" bash "packaging/source/test-$FORMAT.sh"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ matrix.format }}-${{ matrix.target }}-${{ matrix.arch }}
+          path: |
+            build/wkhtmltox*.${{ matrix.format }}
+            build/wkhtmltox*.${{ matrix.format }}.sha256
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: source-${{ matrix.target }}-${{ matrix.arch }}
+          path: |
+            wkhtmltox-${{ matrix.target }}-*.tar.gz
+            build/qt.log
+          retention-days: 7
   profile:
+    needs: compile
     strategy:
       fail-fast: false
       matrix:
@@ -29,8 +114,6 @@ jobs:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: source-${{ matrix.target }}-${{ matrix.arch }}
-          run-id: 52421140259
-          github-token: ${{ github.token }}
       - name: Compile test against the previously verified artifact
         run: |
           mkdir profile

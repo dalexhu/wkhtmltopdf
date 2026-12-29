@@ -32,6 +32,13 @@ def png():
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.server.paths.append(self.path)
+        if self.path == "/cookie":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Set-Cookie", "report=sample; Path=/")
+            self.end_headers()
+            self.wfile.write(b"<p>Cookie test</p>")
+            return
         if self.path == "/redirect":
             self.send_response(302)
             self.send_header("Location", "/missing")
@@ -64,6 +71,14 @@ class Regression(unittest.TestCase):
         threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
         self.paths = server.paths
         return f"http://127.0.0.1:{server.server_port}"
+
+    def test_shared_cookie_jar(self):
+        origin = self.server()
+        jar = self.dir / "cookies.txt"
+        run("wkhtmltopdf", "--cookie-jar", jar, origin + "/cookie",
+            origin + "/cookie", self.pdf)
+        self.assertIn(b"report=sample", jar.read_bytes())
+        self.assertEqual(run("pdftotext", self.pdf, "-").stdout.count(b"Cookie test"), 2)
 
     def test_default_header_help(self):
         help_text = b" ".join(run("wkhtmltopdf", "-H").stdout.split())

@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import zlib
 
 
@@ -52,6 +53,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(png())
 
+    def do_POST(self):
+        self.server.paths.append(self.rfile.read(int(self.headers["Content-Length"])))
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        self.wfile.write(b"<p>Posted</p>")
+
     def log_message(self, *args):
         pass
 
@@ -79,6 +87,103 @@ class Regression(unittest.TestCase):
             origin + "/cookie", self.pdf)
         self.assertIn(b"report=sample", jar.read_bytes())
         self.assertEqual(run("pdftotext", self.pdf, "-").stdout.count(b"Cookie test"), 2)
+
+    def unicode_file(self, name, text):
+        # Neither script exists in the Windows Western code page.
+        directory = self.dir / "\u62a5\u8868 \u0416\u0443\u043a"
+        directory.mkdir(exist_ok=True)
+        path = directory / ("\u6587\u4ef6 \u0416\u0443\u043a " + name)
+        if text is not None:
+            path.write_text(text, encoding="utf-8")
+        return path
+
+    def pdf_text(self, *args, data=b"<p class='drop'>DROP</p><h1>BODY</h1>"):
+        with mock.patch.dict(os.environ, LC_ALL="C.UTF-8"):
+            run("wkhtmltopdf", "-q", *args, "-", self.pdf, data=data)
+        return run("pdftotext", self.pdf, "-").stdout.decode()
+
+    def test_unicode_option_paths(self):
+        header = self.unicode_file("header.html", "<!doctype html><p>HEADER-FILE</p>")
+        style = self.unicode_file("style.css", ".drop{display:none}")
+        outline = self.unicode_file("outline.xml", None)
+        text = self.pdf_text("--header-html", header, "--margin-top", "30mm",
+                             "--user-style-sheet", style, "--dump-outline", outline)
+        self.assertIn("HEADER-FILE", text)
+        self.assertIn("BODY", text)
+        self.assertNotIn("DROP", text)
+        self.assertIn("BODY", outline.read_text(encoding="utf-8"))
+
+        with self.subTest(option="--footer-html"):
+            self.assertIn("HEADER-FILE", self.pdf_text("--footer-html", header, "--margin-bottom", "30mm"))
+
+        with self.subTest(option="--allow"):
+            script = self.unicode_file("script.js", "document.body.innerHTML='ALLOWED'")
+            page = self.dir / "page.html"
+            page.write_text(f"<p>BLOCKED</p><script src='{script.as_uri()}'></script>")
+            for args, expected in (((), "BLOCKED"), (("--allow", script.parent), "ALLOWED")):
+                with mock.patch.dict(os.environ, LC_ALL="C.UTF-8"):
+                    run("wkhtmltopdf", "-q", "--load-media-error-handling", "ignore",
+                        *args, page, self.pdf)
+                self.assertEqual(run("pdftotext", self.pdf, "-").stdout.strip().decode(), expected)
+
+        with self.subTest(option="--xsl-style-sheet"):
+            xsl = self.unicode_file("toc.xsl", """<xsl:stylesheet version="2.0"
+                xmlns:xsl="http://www.w3.org/1999/XSL/Transform"><xsl:template match="/">
+                <html><body><p>CUSTOM-TOC</p></body></html></xsl:template></xsl:stylesheet>""")
+            page.write_text("<h1>BODY</h1>")
+            with mock.patch.dict(os.environ, LC_ALL="C.UTF-8"):
+                run("wkhtmltopdf", "-q", "toc", "--xsl-style-sheet", xsl, page, self.pdf)
+            self.assertIn(b"CUSTOM-TOC", run("pdftotext", self.pdf, "-").stdout)
+
+        base = self.server()
+        with self.subTest(option="--cookie-jar"):
+            jar = self.unicode_file("cookies.txt", None)
+            with mock.patch.dict(os.environ, LC_ALL="C.UTF-8"):
+                run("wkhtmltopdf", "-q", "--cookie-jar", jar, base + "/cookie", self.pdf)
+            self.assertIn("report=sample", jar.read_text())
+        with self.subTest(option="--post-file"):
+            upload = self.unicode_file("upload.txt", "UPLOADED")
+            with mock.patch.dict(os.environ, LC_ALL="C.UTF-8"):
+                run("wkhtmltopdf", "-q", "--post-file", "report", upload, base + "/post", self.pdf)
+            body = b"".join(p for p in self.paths if isinstance(p, bytes))
+            self.assertIn(b"UPLOADED", body)
+            self.assertIn(upload.name.encode(), body)
+
+    def test_unicode_option_text(self):
+        # The bundled fonts cover Cyrillic but not Chinese.
+        word = "\u0416\u0443\u043a"
+        text = self.pdf_text("--title", word, "--header-left", "L" + word,
+                             "--header-right", "[key]", "--replace", "key", "R" + word,
+                             "--run-script", f"document.body.innerHTML='S{word}'")
+        for expected in ("L" + word, "R" + word, "S" + word):
+            with self.subTest(expected=expected[0]):
+                self.assertIn(expected, text)
+        self.assertIn(b"\xfe\xff" + word.encode("utf-16-be"), self.pdf.read_bytes())
+
+    def test_unicode_batch_options(self):
+        # Process options apply to every line. The line itself uses the local encoding.
+        header = self.unicode_file("header.html", "<!doctype html><p>HEADER-FILE</p>")
+        page = self.dir / "page.html"
+        page.write_text("<p>BODY</p>")
+        with mock.patch.dict(os.environ, LC_ALL="C.UTF-8"):
+            run("wkhtmltopdf", "-q", "--read-args-from-stdin", "--margin-top", "30mm",
+                "--header-html", header, data=f'"{page.as_posix()}" "{self.pdf.as_posix()}"\n'.encode())
+        text = run("pdftotext", self.pdf, "-").stdout
+        self.assertIn(b"HEADER-FILE", text)
+        self.assertIn(b"BODY", text)
+
+    def test_unicode_image_options(self):
+        style = self.unicode_file("style.css", "body{height:300px}")
+        page = self.dir / "page.html"
+        page.write_text("<style>*{margin:0}</style><p>BODY</p>")
+        sizes = []
+        for args in ((), ("--user-style-sheet", style)):
+            output = self.dir / "out.png"
+            with mock.patch.dict(os.environ, LC_ALL="C.UTF-8"):
+                run("wkhtmltoimage", "-q", *args, page, output)
+            sizes.append(struct.unpack(">I", output.read_bytes()[20:24])[0])
+        self.assertLess(sizes[0], 300)
+        self.assertGreaterEqual(sizes[1], 300)
 
     def test_default_header_help(self):
         help_text = b" ".join(run("wkhtmltopdf", "-H").stdout.split())
@@ -190,6 +295,35 @@ class Regression(unittest.TestCase):
             self.assertEqual(re.findall(rb"ROW(\d+)END", text),
                              [str(i).encode() for i in range(6)], height)
             self.assertEqual(text.count(b"LAST"), 1)
+
+    def test_nested_table_in_shared_row_keeps_last_row(self):
+        # Sibling cells and rowspans must grow with the repaginated nested table.
+        def nested(height, tag, count):
+            return "<table>" + "".join(
+                '<tr style="page-break-inside:avoid"><td style="page-break-inside:avoid">'
+                f'<div style="height:{height + (i % 3) * 10}px"></div>'
+                f'<table><tr><td>{tag}{i}END</td></tr></table></td></tr>' for i in range(count)) + "</table>"
+
+        for height in (424, 471, 800):
+            first = nested(height, "ROW", 6)
+            second = nested(height + 37, "COL", 5)
+            for name, top, rows in (
+                ("left", "<td>SIDE</td>", f"<tr><td>{first}</td><td>SIDE</td></tr>"),
+                ("both", "<td>SIDE</td>", f"<tr><td>{first}</td><td>{second}</td></tr>"),
+                ("side rowspan", '<td rowspan="3">SIDE</td>', f"<tr><td>{first}</td></tr>"),
+                ("nested rowspan", "<td>SIDE</td>",
+                 f'<tr><td rowspan="2">{first}</td><td>{second}</td></tr><tr><td>SIDE</td></tr>'),
+            ):
+                with self.subTest(height=height, layout=name):
+                    html = ('<style>table{border-spacing:0}td{padding:0 4px}</style>'
+                            f'<table><tr><td><div style="height:1190px">TOP</div></td>{top}</tr>'
+                            '<tr><td><div style="height:400px">First</div></td></tr>'
+                            f'{rows}<tr><td><div style="height:640px">LAST</div></td></tr></table>')
+                    run("wkhtmltopdf", "-q", "--javascript-delay", "0", "-", self.pdf, data=html.encode())
+                    text = run("pdftotext", "-raw", self.pdf, "-").stdout
+                    found = re.findall(rb"(?:ROW|COL|SIDE|LAST)(?:\d+END)?", text)
+                    self.assertCountEqual(found, re.findall(
+                        rb"(?:ROW|COL|SIDE|LAST)(?:\d+END)?", html.encode()))
 
     def test_trailing_rowspan(self):
         # An implicit grid row can lack a RenderTableRow.
@@ -418,6 +552,14 @@ class Regression(unittest.TestCase):
             for mode in (b"abort", b"ignore", b"skip"):
                 with self.subTest(app=app, mode=mode):
                     self.settings(app, kind, prefix + b"mediaLoadErrorHandling", mode)
+
+    def test_missing_web_font(self):
+        # Print layout requests the font again after the page network manager is disposed.
+        source = self.dir / "font.html"
+        source.write_text("<style>@font-face{font-family:Missing;src:url(missing.ttf)}"
+                          "p{font-family:Missing}</style><p>BODY</p>")
+        result = run("wkhtmltopdf", "--enable-local-file-access", source, self.pdf, status=1)
+        self.assertIn(b"ContentNotFoundError", result.stderr)
 
     def test_smart_width(self):
         self.settings("wkhtmltoimage", "global", b"smartWidth", b"false")

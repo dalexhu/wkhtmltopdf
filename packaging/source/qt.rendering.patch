@@ -5,10 +5,10 @@
          int pageLogicalHeight = layoutState->m_pageLogicalHeight;
          int pageOffset = 0;
 +        int groupStart = 0;
- 
+
          for (int r = 0; r < totalRows; ++r) {
              m_rowPos[r] += pageOffset;
-@@ -530,17 +531,38 @@
+@@ -530,17 +531,39 @@
                  }
              }
              int requiredHeight = max(logicalRowHeights[r], rowRequiredHeight);
@@ -47,11 +47,12 @@
 
 +    int paginationGrowth = 0;
      for (int r = 0; r < totalRows; r++) {
++        int rowGrowth = 0;
 +        m_rowPos[r] += paginationGrowth;
          // Set the row's x/y position and width/height.
          if (RenderTableRow* rowRenderer = m_grid[r].rowRenderer) {
              rowRenderer->setLocation(0, m_rowPos[r]);
-@@ -560,5 +582,6 @@
+@@ -560,5 +583,6 @@
              if (cell->rowSpan() == 1) {
                  rHeight = logicalRowHeights[rindx];
              } else {
@@ -59,30 +60,79 @@
 +                // The end row has not received the accumulated offset yet.
 +                rHeight = m_rowPos[rindx + cell->rowSpan()] + paginationGrowth - m_rowPos[rindx] - vspacing;
              }
-@@ -675,9 +698,19 @@
+@@ -576,6 +600,11 @@
+             // not necessarily flex.  WinIE is crazy and inconsistent, and we can't hope to
+             // match the behavior perfectly, but we'll continue to refine it as we discover new
+             // bugs. :)
++            // A nested table can grow when its cell moves relative to the page. A
++            // spanning cell keeps that growth until its last row is sized.
++            bool paginated = style()->isHorizontalWritingMode() && view()->layoutState()->pageLogicalHeight();
++            int contentHeight = cell->logicalHeight() - cell->intrinsicPaddingBefore() - cell->intrinsicPaddingAfter();
++            bool keepsGrowth = paginated && r > rindx && cell->logicalHeight() > rHeight;
+             bool cellChildrenFlex = false;
+             bool flexAllChildren = cell->style()->logicalHeight().isFixed()
+                 || (!table()->style()->logicalHeight().isAuto() && rHeight != cell->logicalHeight());
+@@ -658,4 +687,8 @@
+             int intrinsicPaddingAfter = rHeight - logicalHeightWithoutIntrinsicPadding - intrinsicPaddingBefore;
++            if (keepsGrowth) {
++                intrinsicPaddingBefore = max(0, intrinsicPaddingBefore);
++                intrinsicPaddingAfter = max(0, rHeight - logicalHeightWithoutIntrinsicPadding - intrinsicPaddingBefore);
++            }
+             cell->setIntrinsicPaddingBefore(intrinsicPaddingBefore);
+             cell->setIntrinsicPaddingAfter(intrinsicPaddingAfter);
+
+@@ -675,9 +708,19 @@
 
              cell->layoutIfNeeded();
 
 -            // FIXME: Make pagination work with vertical tables.
 -            if (style()->isHorizontalWritingMode() && view()->layoutState()->pageLogicalHeight() && cell->height() != rHeight)
 -                cell->setHeight(rHeight); // FIXME: Pagination might have made us change size.  For now just shrink or grow the cell to fit without doing a relayout.
-+            // Moving a full-width cell can repaginate its nested table. Preserve
-+            // the extra height or the next row can cover the final printed page.
-+            // Shared rows and rowspans require coordinated sizing of sibling cells.
-+            int pageHeight = view()->layoutState()->pageLogicalHeight();
-+            if (pageHeight && style()->isHorizontalWritingMode() && cell->height() != rHeight) {
-+                if (cell->height() > max(rHeight, pageHeight) && cell->rowSpan() == 1
-+                    && !cell->col() && table()->colToEffCol(cell->colSpan()) == nEffCols) {
-+                    paginationGrowth += cell->height() - rHeight;
-+                    if (RenderTableRow* row = m_grid[r].rowRenderer)
-+                        row->setLogicalHeight(cell->height());
++            // Keep the extra height after repagination, or the next row can cover
++            // the final printed page.
++            if (paginated && cell->height() != rHeight) {
++                keepsGrowth |= cell->height() - intrinsicPaddingBefore - intrinsicPaddingAfter > contentHeight;
++                if (keepsGrowth && cell->height() > rHeight) {
++                    int slack = min(intrinsicPaddingAfter, cell->height() - rHeight);
++                    cell->setIntrinsicPaddingAfter(intrinsicPaddingAfter - slack);
++                    cell->setHeight(cell->height() - slack);
++                    if (rindx + cell->rowSpan() - 1 == r)
++                        rowGrowth = max(rowGrowth, cell->height() - rHeight);
 +                } else
 +                    cell->setHeight(rHeight);
 +            }
 
              IntSize childOffset(cell->x() - oldCellRect.x(), cell->y() - oldCellRect.y());
              if (childOffset.width() || childOffset.height()) {
-@@ -698,6 +731,7 @@
+@@ -688,6 +731,27 @@
+                 // repaint ourselves (and the child) anyway.
+                 if (!table()->selfNeedsLayout() && cell->checkForRepaintDuringLayout())
+                     cell->repaintDuringLayoutIfMoved(oldCellRect);
++            }
++        }
++
++        if (!rowGrowth)
++            continue;
++        paginationGrowth += rowGrowth;
++        if (RenderTableRow* rowRenderer = m_grid[r].rowRenderer)
++            rowRenderer->setLogicalHeight(logicalRowHeights[r] + rowGrowth);
++        // Extend the other cells that end here without moving their contents,
++        // which could paginate them again.
++        for (int c = 0; c < nEffCols; c++) {
++            CellStruct& cs = cellAt(r, c);
++            RenderTableCell* cell = cs.primaryCell();
++            if (!cell || cs.inColSpan || cell->row() + cell->rowSpan() - 1 != r)
++                continue;
++            int cellHeight = m_rowPos[r + 1] + paginationGrowth - m_rowPos[cell->row()] - vspacing;
++            if (cell->rowSpan() == 1)
++                cellHeight = logicalRowHeights[r] + rowGrowth;
++            if (cell->height() < cellHeight) {
++                cell->setIntrinsicPaddingAfter(cell->intrinsicPaddingAfter() + cellHeight - cell->height());
++                cell->setHeight(cellHeight);
+             }
+         }
+     }
+@@ -698,6 +762,7 @@
 
      ASSERT(!needsLayout());
 
@@ -250,3 +300,14 @@
 +    FontPlatformData fallbackFont(fontDescription, fallbackFamily);
 +    return getCachedFontData(&fallbackFont);
  }
+--- a/src/gui/kernel/qapplication_x11.cpp
++++ b/src/gui/kernel/qapplication_x11.cpp
+@@ -1666,4 +1666,8 @@
+     X11 = new QX11Data;
++    // Headless applications skip desktop detection and Xft defaults.
++    X11->desktopEnvironment = DE_UNKNOWN;
++    X11->desktopVersion = 0;
++    X11->fc_hint_style = -1;
+     X11->display = display;
+     X11->displayName = 0;
+     X11->foreignDisplay = (display != 0);

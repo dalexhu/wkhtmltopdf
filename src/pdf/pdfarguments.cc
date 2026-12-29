@@ -289,7 +289,7 @@ PdfCommandLineParser::PdfCommandLineParser(PdfGlobal & s, QList<PdfObject> & ps)
  	addarg("header-spacing",0,"Spacing between header and content in mm", new FloatSetter(od.header.spacing,"real"));
  	addarg("header-html",0,"Adds a html header", new QStrSetter(od.header.htmlUrl,"url"));
 
-	addarg("replace",0, "Replace [name] with value in header and footer (repeatable)", new MapSetter<>(od.replacements, "name", "value"));
+	addarg("replace",0, "Replace [name] with value in header and footer (repeatable)", new MapSetter<StringPairCreator, true>(od.replacements, "name", "value"));
 
 	section("TOC Options");
 	mode(toc);

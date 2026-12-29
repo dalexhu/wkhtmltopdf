@@ -82,6 +82,8 @@ jobs:
             cd /src
             gcc -g -Wall -Werror -I/build/dist/usr/local/include packaging/source/pdf_lifetime.c -L/build/app/bin -lwkhtmltox -o /build/profile/probe
           '
+      - name: Check output and C API callbacks
+        run: docker exec compiler bash packaging/source/check.sh
       - name: Profile retained allocations
         run: |
           docker exec -w /build/profile -e LD_LIBRARY_PATH=/build/app/bin compiler bash -ec '

@@ -178,6 +178,7 @@ int main(int argc, char * argv[]) {
 	//Setup default values in settings
 	//parser.loadDefaults();
 
+	parser.setProcessArguments(argc, (const char**)argv);
 	//Parse the arguments
 	parser.parseArguments(argc, (const char**)argv);
 

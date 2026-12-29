@@ -26,27 +26,41 @@
 #include <shellapi.h>
 #endif
 
-QString CommandLineParserBase::pathArgument(int argc, const char **argv, int index, bool fromStdin) {
+#ifdef Q_OS_WIN
+static QHash<const char *, QString> unicodeArguments;
+#endif
+
+/*!
+  Remember the Unicode form of the process arguments. Call this before parsing.
+  \param argc the number of command line arguments
+  \param argv the arguments passed to main
+*/
+void CommandLineParserBase::setProcessArguments(int argc, const char ** argv) {
 #ifdef Q_OS_WIN
 	// The CRT's narrow argv loses characters outside the active code page.
-	// Batch input comes from stdin, not the process command line.
-	if (!fromStdin) {
-		int count = 0;
-		LPWSTR *args = CommandLineToArgvW(GetCommandLineW(), &count);
-		if (args) {
-			QString path;
-			if (count == argc)
-				path = QString::fromWCharArray(args[index]);
-			LocalFree(args);
-			if (count == argc)
-				return path;
-		}
-	}
+	int count = 0;
+	LPWSTR * args = CommandLineToArgvW(GetCommandLineW(), &count);
+	if (!args) return;
+	if (count == argc)
+		for (int i=0; i < argc; ++i)
+			unicodeArguments[argv[i]] = QString::fromWCharArray(args[i]);
+	LocalFree(args);
 #else
 	Q_UNUSED(argc);
-	Q_UNUSED(fromStdin);
+	Q_UNUSED(argv);
 #endif
-	return QString::fromLocal8Bit(argv[index]);
+}
+
+/*!
+  Decode an argument. Batch arguments read from stdin use the local encoding.
+  \param arg A pointer from the argument list, not a copy of the string
+*/
+QString CommandLineParserBase::argumentText(const char * arg) {
+#ifdef Q_OS_WIN
+	QHash<const char *, QString>::const_iterator i = unicodeArguments.constFind(arg);
+	if (i != unicodeArguments.constEnd()) return i.value();
+#endif
+	return QString::fromLocal8Bit(arg);
 }
 
 bool ahsort(const ArgHandler * a, const ArgHandler * b) {

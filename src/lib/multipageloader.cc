@@ -513,6 +513,16 @@ void ResourceObject::sslErrors(QNetworkReply *reply, const QList<QSslError> &) {
 	warning("SSL error ignored");
 }
 
+// Field and file names keep the bytes of the command line. Windows has no
+// such bytes for characters outside the active code page, so it sends UTF-8.
+static QByteArray multipartText(const QString & text) {
+#ifdef Q_OS_WIN
+	return text.toUtf8();
+#else
+	return text.toLocal8Bit();
+#endif
+}
+
 void ResourceObject::load() {
 	pendingDocumentUrl = url;
 	finished=false;
@@ -529,7 +539,7 @@ void ResourceObject::load() {
 			postData.append("--");
 			postData.append(boundary);
 			postData.append("\ncontent-disposition: form-data; name=\"");
-			postData.append(pi.name);
+			postData.append(pi.file ? multipartText(pi.name) : pi.name.toLatin1());
 			postData.append('\"');
 			if (pi.file) {
 				QFile f(pi.value);
@@ -538,7 +548,7 @@ void ResourceObject::load() {
 					multiPageLoader.fail();
 				}
 				postData.append("; filename=\"");
-				postData.append( QFileInfo(pi.value).fileName());
+				postData.append( multipartText(QFileInfo(pi.value).fileName()) );
 				postData.append("\"\n\n");
 				postData.append( f.readAll() );
 				//TODO ADD MIME TYPE

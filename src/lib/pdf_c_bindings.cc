@@ -345,6 +345,13 @@ CAPI(int) wkhtmltopdf_init(int use_graphics) {
 CAPI(int) wkhtmltopdf_deinit() {
 	--usage;
 	if (usage != 0) return 1;
+	if (a && a == qApp) {
+		// Standalone conversions have no outer event loop. Each destructor
+		// can enqueue the next layer: converter, private data, loaders,
+		// then resources. Keep shutdown bounded and skip host applications.
+		for (int layer = 0; layer < 4; ++layer)
+			QCoreApplication::sendPostedEvents(0, QEvent::DeferredDelete);
+	}
 	delete a;
 	a = 0;
 	return 1;

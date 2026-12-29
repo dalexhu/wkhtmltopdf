@@ -1,4 +1,4 @@
-name: Dual architecture rendering verification
+name: Dual architecture PDF library soak
 on:
   push:
     branches: [verify/bookworm-93040ec]
@@ -11,10 +11,13 @@ jobs:
       fail-fast: false
       matrix:
         arch: [amd64, arm64]
-        target: [trixie, el9]
+        target: [trixie, noble, resolute, el9, el10]
         include:
           - {target: trixie, image: 'debian:13', format: deb, cache: qt13}
+          - {target: noble, image: 'ubuntu:24.04', format: deb, cache: qt-noble}
+          - {target: resolute, image: 'ubuntu:26.04', format: deb, cache: qt-resolute}
           - {target: el9, image: 'almalinux:9', format: rpm, cache: qt-el9}
+          - {target: el10, image: 'almalinux:10', format: rpm, cache: qt-el10}
           - {arch: amd64, runner: ubuntu-24.04}
           - {arch: arm64, runner: ubuntu-24.04-arm}
     runs-on: ${{ matrix.runner }}
@@ -67,7 +70,7 @@ jobs:
       - name: Compile wkhtmltox and check output
         run: |
           docker exec --env JOBS=4 compiler bash packaging/source/app.sh
-          docker exec compiler bash packaging/source/check.sh
+          docker exec --env WK_TEST_SOAK=1 compiler bash packaging/source/check.sh
           tar czf "wkhtmltox-$TARGET-$ARCH.tar.gz" -C build/dist .
       - name: Package and test in a clean target container
         run: |

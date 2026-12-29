@@ -309,7 +309,8 @@ CAPI(int) wkhtmltopdf_init(int use_graphics) {
 #endif
 
 		bool ug = true;
-#if defined(Q_OS_UNIX) || defined(Q_OS_MAC)
+// Cocoa requires a GUI application even for offscreen rendering.
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MAC)
 #ifdef __EXTENSIVE_WKHTMLTOPDF_QT_HACK__
 		ug = use_graphics;
 		if (!ug) QApplication::setGraphicsSystem("raster");
@@ -318,6 +319,10 @@ CAPI(int) wkhtmltopdf_init(int use_graphics) {
 #endif
 #else
 		Q_UNUSED(use_graphics);
+#endif
+#if defined(Q_OS_MAC) && QT_VERSION < 0x050000
+		// An embedded renderer must not install Qt's legacy menu in the host.
+		QApplication::setAttribute(Qt::AA_MacPluginApplication);
 #endif
 		a = new QApplication(aa, arg, ug);
 		a->setApplicationName(x);

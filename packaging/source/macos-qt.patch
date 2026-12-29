@@ -1,0 +1,459 @@
+--- a/configure
++++ b/configure
+@@ -3386,7 +3386,7 @@
+ # process CFG_MAC_ARCHS
+ if [ "$PLATFORM_MAC" = "yes" ]; then
+ #   check -arch arguments for validity.
+-    ALLOWED="x86 ppc x86_64 ppc64 i386 arm armv6 armv7"
++    ALLOWED="arm64 x86 ppc x86_64 ppc64 i386 arm armv6 armv7"
+     # Save the list so we can re-write it using only valid values
+     CFG_MAC_ARCHS_IN="$CFG_MAC_ARCHS"
+     CFG_MAC_ARCHS=
+@@ -5030,7 +5030,7 @@
+                 ;;
+             *)
+                 # For all other configurations require a minimum of 10.5
+-                echo "export MACOSX_DEPLOYMENT_TARGET = 10.5" >> "$mkfile"
++                echo "export MACOSX_DEPLOYMENT_TARGET = 13.0" >> "$mkfile"
+                 ;;
+             esac
+ 
+@@ -5042,8 +5042,8 @@
+             EXTRA_OBJS="qsettings_mac.o qcore_mac.o"
+             EXTRA_SRCS="\"$relpath/src/corelib/io/qsettings_mac.cpp\" \"$relpath/src/corelib/kernel/qcore_mac.cpp\""
+ 	    if echo "$CFG_MAC_ARCHS" | grep x86 > /dev/null 2>&1; then # matches both x86 and x86_64
+-		X86_CFLAGS="-arch i386"
+-		X86_LFLAGS="-arch i386"
++		X86_CFLAGS="-arch $(uname -m)"
++		X86_LFLAGS="-arch $(uname -m)"
+ 		EXTRA_CFLAGS="$X86_CFLAGS $EXTRA_CFLAGS"
+ 		EXTRA_CXXFLAGS="$X86_CFLAGS $EXTRA_CXXFLAGS"
+                 EXTRA_LFLAGS="$EXTRA_LFLAGS $X86_LFLAGS"
+@@ -7246,11 +7246,11 @@
+     ;;
+ macx*,yes)
+     # Cocoa
+-    QMakeVar set QMAKE_MACOSX_DEPLOYMENT_TARGET 10.5
++    QMakeVar set QMAKE_MACOSX_DEPLOYMENT_TARGET 13.0
+     ;;
+ macx*,no)
+     # gcc, Carbon
+-    QMakeVar set QMAKE_MACOSX_DEPLOYMENT_TARGET 10.4
++    QMakeVar set QMAKE_MACOSX_DEPLOYMENT_TARGET 13.0
+     ;;
+ esac
+ 
+@@ -7754,7 +7754,7 @@
+     *-g++*)
+ 	# Check gcc's version
+ 	case "$(${QMAKE_CONF_COMPILER} -dumpversion)" in
+-	    12*|11*|10*|9*|8*|7*|6*|5*|4*|3.4*)
++	    21*|12*|11*|10*|9*|8*|7*|6*|5*|4*|3.4*)
+ 		;;
+             3.3*)
+                 canBuildWebKit="no"
+@@ -8070,7 +8070,7 @@
+     3.*)
+         COMPILER_VERSION="3.*"
+         ;;
+-    12*|11*|10*|9*|8*|7*|6*|5*|4.*)
++    21*|12*|11*|10*|9*|8*|7*|6*|5*|4.*)
+         COMPILER_VERSION="4"
+         ;;
+     *)
+--- a/mkspecs/common/gcc-base-macx.conf
++++ b/mkspecs/common/gcc-base-macx.conf
+@@ -12,6 +12,11 @@
+ 
+ QMAKE_COMPILER_DEFINES += __APPLE__ __GNUC__
+ 
++# Qt 4's qobject_cast() binds a reference through a possibly null pointer.
++# Clang otherwise treats that as proof and drops the caller's null checks.
++QMAKE_CFLAGS   += -fno-delete-null-pointer-checks
++QMAKE_CXXFLAGS += -fno-delete-null-pointer-checks
++
+ QMAKE_CFLAGS_X86    += -arch i386
+ QMAKE_CFLAGS_X86_64 += -arch x86_64
+ QMAKE_CFLAGS_PPC    += -arch ppc
+@@ -24,7 +29,7 @@
+ QMAKE_CXXFLAGS_PPC_64 += $$QMAKE_CFLAGS_PPC_64
+ QMAKE_CXXFLAGS_DWARF2 += $$QMAKE_CFLAGS_DWARF2
+ 
+-QMAKE_OBJECTIVE_CFLAGS          = $$QMAKE_CFLAGS
++QMAKE_OBJECTIVE_CFLAGS          = $$QMAKE_CFLAGS -Wno-c++11-narrowing
+ QMAKE_OBJECTIVE_CFLAGS_WARN_ON  = $$QMAKE_CFLAGS_WARN_ON
+ QMAKE_OBJECTIVE_CFLAGS_WARN_OFF = $$QMAKE_CFLAGS_WARN_OFF
+ QMAKE_OBJECTIVE_CFLAGS_DEBUG    = $$QMAKE_CFLAGS_DEBUG
+--- a/src/3rdparty/libpng/pngpriv.h
++++ b/src/3rdparty/libpng/pngpriv.h
+@@ -415,7 +415,7 @@
+       * <fp.h> if possible.
+       */
+ #    if !defined(__MATH_H__) && !defined(__MATH_H) && !defined(__cmath__)
+-#      include <fp.h>
++#      include <math.h>
+ #    endif
+ #  else
+ #    include <math.h>
+--- a/src/3rdparty/webkit/Source/JavaScriptCore/heap/MachineStackMarker.cpp
++++ b/src/3rdparty/webkit/Source/JavaScriptCore/heap/MachineStackMarker.cpp
+@@ -327,6 +327,8 @@
+ typedef ppc_thread_state_t PlatformThreadRegisters;
+ #elif CPU(PPC64)
+ typedef ppc_thread_state64_t PlatformThreadRegisters;
++#elif CPU(AARCH64)
++typedef arm_thread_state64_t PlatformThreadRegisters;
+ #elif CPU(ARM)
+ typedef arm_thread_state_t PlatformThreadRegisters;
+ #else
+@@ -357,6 +359,9 @@
+ #elif CPU(PPC64)
+     unsigned user_count = PPC_THREAD_STATE64_COUNT;
+     thread_state_flavor_t flavor = PPC_THREAD_STATE64;
++#elif CPU(AARCH64)
++    unsigned user_count = ARM_THREAD_STATE64_COUNT;
++    thread_state_flavor_t flavor = ARM_THREAD_STATE64;
+ #elif CPU(ARM)
+     unsigned user_count = ARM_THREAD_STATE_COUNT;
+     thread_state_flavor_t flavor = ARM_THREAD_STATE;
+@@ -404,6 +409,8 @@
+     return reinterpret_cast<void*>(regs.__rsp);
+ #elif CPU(PPC) || CPU(PPC64)
+     return reinterpret_cast<void*>(regs.__r1);
++#elif CPU(AARCH64)
++    return reinterpret_cast<void*>(arm_thread_state64_get_sp(regs));
+ #elif CPU(ARM)
+     return reinterpret_cast<void*>(regs.__sp);
+ #else
+--- a/src/3rdparty/webkit/Source/JavaScriptCore/wtf/HashSet.h
++++ b/src/3rdparty/webkit/Source/JavaScriptCore/wtf/HashSet.h
+@@ -92,12 +92,12 @@
+         friend void deleteAllValues<>(const HashSet&);
+         friend void fastDeleteAllValues<>(const HashSet&);
+ 
+-#if COMPILER(MSVC) && _MSC_VER >= 1700
++#if defined(__clang__) || (COMPILER(MSVC) && _MSC_VER >= 1700)
+         // MSVC2012/MSVC2013 has trouble constructing a HashTableConstIteratorAdapter from a
+         // HashTableIterator despite the existence of a const_iterator cast method on the latter class.
+         pair<iterator, bool> iterator_const_cast(const pair<typename HashTableType::iterator, bool>& p)
+         {
+-            return make_pair(iterator(HashTableType::const_iterator(p.first)), p.second);
++            return make_pair(iterator(typename HashTableType::const_iterator(p.first)), p.second);
+         }
+ #endif
+         HashTableType m_impl;
+@@ -185,7 +185,7 @@
+     template<typename T, typename U, typename V>
+     inline pair<typename HashSet<T, U, V>::iterator, bool> HashSet<T, U, V>::add(const ValueType& value)
+     {
+-#if COMPILER(MSVC) && _MSC_VER >= 1700
++#if defined(__clang__) || (COMPILER(MSVC) && _MSC_VER >= 1700)
+         return iterator_const_cast(m_impl.add(value));
+ #else
+         return m_impl.add(value);
+@@ -198,7 +198,7 @@
+     HashSet<Value, HashFunctions, Traits>::add(const T& value)
+     {
+         typedef HashSetTranslatorAdapter<ValueType, ValueTraits, T, HashTranslator> Adapter;
+-#if COMPILER(MSVC) && _MSC_VER >= 1700
++#if defined(__clang__) || (COMPILER(MSVC) && _MSC_VER >= 1700)
+         return iterator_const_cast(m_impl.template addPassingHashCode<T, T, Adapter>(value, value));
+ #else
+         return m_impl.template addPassingHashCode<T, T, Adapter>(value, value);
+--- a/src/3rdparty/webkit/Source/WebCore/WebCore.pro
++++ b/src/3rdparty/webkit/Source/WebCore/WebCore.pro
+@@ -357,8 +357,7 @@
+             bindings/js/ScriptEventListener.cpp \
+             bindings/js/ScriptFunctionCall.cpp \
+             bindings/js/ScriptGCEvent.cpp \
+-            bindings/js/ScriptState.cpp \
+-            bindings/js/SerializedScriptValue.cpp
++            bindings/js/ScriptState.cpp
+     }
+     SOURCES += \
+         bindings/ScriptControllerBase.cpp \
+--- a/src/corelib/arch/macosx/arch.pri
++++ b/src/corelib/arch/macosx/arch.pri
+@@ -2,5 +2,4 @@
+ # Mac OS X architecture
+ #
+ 
+-# Left blank intentionally since all the current compilers that we support can
+-# handle in-line assembly.
++contains(QT_CONFIG, arm64):SOURCES += arch/generic/qatomic_generic_unix.cpp
+--- a/src/corelib/arch/qatomic_macosx.h
++++ b/src/corelib/arch/qatomic_macosx.h
+@@ -44,7 +44,9 @@
+ 
+ QT_BEGIN_HEADER
+ 
+-#if defined(__x86_64__)
++#if defined(__aarch64__)
++#  include <QtCore/qatomic_generic.h>
++#elif defined(__x86_64__)
+ #  include <QtCore/qatomic_x86_64.h>
+ #elif defined(__i386__)
+ #  include <QtCore/qatomic_i386.h>
+--- a/src/corelib/io/qfilesystemwatcher_fsevents.cpp
++++ b/src/corelib/io/qfilesystemwatcher_fsevents.cpp
+@@ -74,7 +74,7 @@
+             && left.tv_nsec == right.tv_nsec;
+ }
+ 
+-static bool operator==(const struct ::stat64 &left, const struct ::stat64 &right)
++static bool operator==(const struct ::stat &left, const struct ::stat &right)
+ {
+     return left.st_dev == right.st_dev
+             && left.st_mode == right.st_mode
+@@ -87,7 +87,7 @@
+             && left.st_flags == right.st_flags;
+ }
+ 
+-static bool operator!=(const struct ::stat64 &left, const struct ::stat64 &right)
++static bool operator!=(const struct ::stat &left, const struct ::stat &right)
+ {
+     return !(operator==(left, right));
+ }
+@@ -344,8 +344,8 @@
+     PathInfoList::iterator End = list.end();
+     PathInfoList::iterator it = list.begin();
+     while (it != End) {
+-        struct ::stat64 newInfo;
+-        if (::stat64(it->absolutePath, &newInfo) == 0) {
++        struct ::stat newInfo;
++        if (::stat(it->absolutePath, &newInfo) == 0) {
+             if (emitSignals) {
+                 if (newInfo != it->savedInfo) {
+                     it->savedInfo = newInfo;
+--- a/src/corelib/io/qfilesystemwatcher_fsevents_p.h
++++ b/src/corelib/io/qfilesystemwatcher_fsevents_p.h
+@@ -75,7 +75,7 @@
+ QT_BEGIN_NAMESPACE
+ 
+ #if MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_5 && !defined(Q_OS_IOS)
+-// Yes, I use a stat64 element here. QFileInfo requires too much knowledge about implementation
++// Yes, I use a stat element here. QFileInfo requires too much knowledge about implementation
+ // details to be used as a long-standing record. Since I'm going to have to store this information, I can
+ // do the stat myself too.
+ struct PathInfo {
+@@ -83,7 +83,7 @@
+             : originalPath(path), absolutePath(absPath) {}
+     QString originalPath; // The path we need to emit
+     QByteArray absolutePath; // The path we need to stat.
+-    struct ::stat64 savedInfo;  // All the info for the path so we can compare it.
++    struct ::stat savedInfo;  // All the info for the path so we can compare it.
+ };
+ typedef QLinkedList<PathInfo> PathInfoList;
+ typedef QHash<QString, PathInfoList> PathHash;
+--- a/src/gui/kernel/qcocoamenuloader_mac.mm
++++ b/src/gui/kernel/qcocoamenuloader_mac.mm
+@@ -125,7 +125,7 @@
+ - (void)removeActionsFromAppMenu
+ {
+     for (NSMenuItem *item in [appMenu itemArray])
+-        [item setTag:nil];
++        [item setTag:0];
+ }
+ 
+ - (void)dealloc
+--- a/src/gui/kernel/qcursor_mac.mm
++++ b/src/gui/kernel/qcursor_mac.mm
+@@ -319,7 +319,7 @@
+     pos.x = x;
+     pos.y = y;
+ 
+-    CGEventRef e = CGEventCreateMouseEvent(0, kCGEventMouseMoved, pos, 0);
++    CGEventRef e = CGEventCreateMouseEvent(0, kCGEventMouseMoved, pos, kCGMouseButtonLeft);
+     CGEventPost(kCGHIDEventTap, e);
+     CFRelease(e);
+ #else
+--- a/src/gui/kernel/qdesktopwidget_mac.mm
++++ b/src/gui/kernel/qdesktopwidget_mac.mm
+@@ -135,6 +135,12 @@
+  
+     screenRects.clear(); 
+     availableRects.clear(); 
++    if (!screenCount) {
++        screenCount = 1;
++        screenRects.append(QRectF(0, 0, 1280, 1024));
++        availableRects = screenRects;
++        return;
++    }
+     NSRect primaryRect = [[displays objectAtIndex:0] frame]; 
+     for (int i = 0; i<screenCount; i++) {
+         NSRect r = [[displays objectAtIndex:i] frame];
+--- a/src/gui/kernel/qwidget_mac.mm
++++ b/src/gui/kernel/qwidget_mac.mm
+@@ -3620,7 +3620,7 @@
+ #else
+             // Only needed if it exists from 10.7 or later
+             if ((q->windowType() == Qt::Tool) && [window respondsToSelector: @selector(setAnimationBehavior:)])
+-                [window setAnimationBehavior: 2]; // NSWindowAnimationBehaviorNone == 2
++                [window setAnimationBehavior: NSWindowAnimationBehaviorNone]; // NSWindowAnimationBehaviorNone == 2
+ 
+             [window orderOut:window];
+             // Unfortunately it is not as easy as just hiding the window, we need
+--- a/src/gui/text/qfontdatabase.cpp
++++ b/src/gui/text/qfontdatabase.cpp
+@@ -701,7 +701,7 @@
+         bool memoryFont;
+         QVector<FONTSIGNATURE> signatures;
+ #elif defined(Q_WS_MAC)
+-        ATSFontContainerRef handle;
++        CGFontRef handle;
+ #elif defined(Q_OS_SYMBIAN) && defined(QT_NO_FREETYPE)
+         QString temporaryFileName;
+         TInt screenDeviceFontFileId;
+--- a/src/gui/text/qfontdatabase_mac.cpp
++++ b/src/gui/text/qfontdatabase_mac.cpp
+@@ -133,7 +133,7 @@
+         return;
+ 
+ #if defined(QT_MAC_USE_COCOA) && MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_5
+-if (QSysInfo::MacintoshVersion >= QSysInfo::MV_10_5) {
++if (MAC_OS_X_VERSION_MIN_REQUIRED >= MAC_OS_X_VERSION_10_5 || QSysInfo::MacintoshVersion >= QSysInfo::MV_10_5) {
+     QCFType<CTFontCollectionRef> collection = CTFontCollectionCreateFromAvailableFonts(0);
+     if(!collection)
+         return;
+@@ -141,10 +141,25 @@
+     if(!fonts)
+         return;
+     QString foundry_name = "CoreText";
+-    const int numFonts = CFArrayGetCount(fonts);
++    // Fonts registered from memory resolve by name, but CoreText leaves them
++    // out of the available collection.
++    const int numSystemFonts = CFArrayGetCount(fonts);
++    QCFType<CFMutableArrayRef> allFonts = CFArrayCreateMutableCopy(0, 0, fonts);
++    for (int i = 0; i < db->applicationFonts.count(); ++i) {
++        const QFontDatabasePrivate::ApplicationFont &appFont = db->applicationFonts.at(i);
++        if (appFont.families.isEmpty())
++            continue;
++        QCFType<CTFontRef> ctFont = CTFontCreateWithGraphicsFont(appFont.handle, 0, 0, 0);
++        QCFType<CTFontDescriptorRef> descriptor = CTFontCopyFontDescriptor(ctFont);
++        CFArrayAppendValue(allFonts, descriptor);
++    }
++    const int numFonts = CFArrayGetCount(allFonts);
+     for(int i = 0; i < numFonts; ++i) {
+-        CTFontDescriptorRef font = (CTFontDescriptorRef)CFArrayGetValueAtIndex(fonts, i);
+-        QCFString family_name = (CFStringRef)CTFontDescriptorCopyLocalizedAttribute(font, kCTFontFamilyNameAttribute, NULL);
++        CTFontDescriptorRef font = (CTFontDescriptorRef)CFArrayGetValueAtIndex(allFonts, i);
++        // Match the unlocalized family name returned by registerFont().
++        QCFString family_name = i < numSystemFonts
++            ? (CFStringRef)CTFontDescriptorCopyLocalizedAttribute(font, kCTFontFamilyNameAttribute, NULL)
++            : (CFStringRef)CTFontDescriptorCopyAttribute(font, kCTFontFamilyNameAttribute);
+         QCFString style_name = (CFStringRef)CTFontDescriptorCopyLocalizedAttribute(font, kCTFontStyleNameAttribute, NULL);
+         QtFontFamily *family = db->family(family_name, true);
+ 
+@@ -439,72 +454,25 @@
+ 
+ static void registerFont(QFontDatabasePrivate::ApplicationFont *fnt)
+ {
+-    ATSFontContainerRef handle;
+-    OSStatus e  = noErr;
+-
+-    if(fnt->data.isEmpty()) {
+-#if (MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_5)
+-        if (QSysInfo::MacintoshVersion >= QSysInfo::MV_10_5) {
+-                FSRef ref;
+-                if(qt_mac_create_fsref(fnt->fileName, &ref) != noErr)
+-                    return;
+-
+-                ATSFontActivateFromFileReference(&ref, kATSFontContextLocal, kATSFontFormatUnspecified, 0, kATSOptionFlagsDefault, &handle);
+-        } else 
+-#endif
+-        {
+-#ifndef Q_WS_MAC64
+-                FSSpec spec;
+-                if(qt_mac_create_fsspec(fnt->fileName, &spec) != noErr)
+-                    return;
+-
+-                e = ATSFontActivateFromFileSpecification(&spec, kATSFontContextLocal, kATSFontFormatUnspecified,
+-                                                   0, kATSOptionFlagsDefault, &handle);
+-#endif
+-        }
+-    } else {
+-        e = ATSFontActivateFromMemory((void *)fnt->data.constData(), fnt->data.size(), kATSFontContextLocal,
+-                                           kATSFontFormatUnspecified, 0, kATSOptionFlagsDefault, &handle);
+-
+-        fnt->data = QByteArray();
++    QByteArray bytes = fnt->data;
++    if (bytes.isEmpty()) {
++        QFile file(fnt->fileName);
++        if (!file.open(QIODevice::ReadOnly))
++            return;
++        bytes = file.readAll();
+     }
+-
+-    if(e != noErr)
++    QCFType<CFDataRef> data = CFDataCreate(0, (const UInt8 *)bytes.constData(), bytes.size());
++    QCFType<CGDataProviderRef> provider = CGDataProviderCreateWithCFData(data);
++    CGFontRef handle = CGFontCreateWithDataProvider(provider);
++    if (!handle)
+         return;
+-
+-    ItemCount fontCount = 0;
+-    e = ATSFontFindFromContainer(handle, kATSOptionFlagsDefault, 0, 0, &fontCount);
+-    if(e != noErr)
++    QCFType<CTFontRef> font = CTFontCreateWithGraphicsFont(handle, 14, 0, 0);
++    if (!font || !CTFontManagerRegisterGraphicsFont(handle, 0)) {
++        CGFontRelease(handle);
+         return;
+-
+-    QVarLengthArray<ATSFontRef> containedFonts(fontCount);
+-    e = ATSFontFindFromContainer(handle, kATSOptionFlagsDefault, fontCount, containedFonts.data(), &fontCount);
+-    if(e != noErr)
+-        return;
+-
+-    fnt->families.clear();
+-#if defined(QT_MAC_USE_COCOA)
+-    // Make sure that the family name set on the font matches what
+-    // kCTFontFamilyNameAttribute returns in initializeDb().
+-    // So far the best solution seems find the installed font
+-    // using CoreText and get the family name from it.
+-    // (ATSFontFamilyGetName appears to be the correct API, but also
+-    // returns the font display name.)
+-    for(int i = 0; i < containedFonts.size(); ++i) {
+-        QCFString fontPostScriptName;
+-        ATSFontGetPostScriptName(containedFonts[i], kATSOptionFlagsDefault, &fontPostScriptName);
+-        QCFType<CTFontDescriptorRef> font = CTFontDescriptorCreateWithNameAndSize(fontPostScriptName, 14);
+-        QCFString familyName = (CFStringRef)CTFontDescriptorCopyAttribute(font, kCTFontFamilyNameAttribute);
+-        fnt->families.append(familyName);
+-    }
+-#else
+-    for(int i = 0; i < containedFonts.size(); ++i) {
+-        QCFString family;
+-        ATSFontGetName(containedFonts[i], kATSOptionFlagsDefault, &family);
+-        fnt->families.append(family);
+     }
+-#endif
+-
++    fnt->families.append(QCFString(CTFontCopyFamilyName(font)));
++    fnt->data.clear();
+     fnt->handle = handle;
+ }
+ 
+@@ -516,10 +484,10 @@
+     if(handle < 0 || handle >= db->applicationFonts.count())
+         return false;
+ 
+-    OSStatus e = ATSFontDeactivate(db->applicationFonts.at(handle).handle,
+-                                   /*iRefCon=*/0, kATSOptionFlagsDefault);
+-    if(e != noErr)
++    CGFontRef font = db->applicationFonts.at(handle).handle;
++    if (!font || !CTFontManagerUnregisterGraphicsFont(font, 0))
+         return false;
++    CGFontRelease(font);
+ 
+     db->applicationFonts[handle] = QFontDatabasePrivate::ApplicationFont();
+ 
+--- a/src/gui/widgets/qmenu_mac.mm
++++ b/src/gui/widgets/qmenu_mac.mm
+@@ -769,7 +769,7 @@
+                    && menuItem != [getMenuLoader() quitMenuItem]) {
+             [menuItem setHidden:YES];
+         }
+-        [menuItem setTag:nil];
++        [menuItem setTag:0];
+     }
+     [menuItem release];
+ #endif

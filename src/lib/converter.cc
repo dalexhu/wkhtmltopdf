@@ -23,6 +23,9 @@
 #include "multipageloader.hh"
 #include <QWebFrame>
 #include <qapplication.h>
+#ifdef Q_OS_MAC
+#include <unistd.h>
+#endif
 
 #ifdef QT4_STATICPLUGIN_TEXTCODECS
 #include <QtPlugin>
@@ -97,8 +100,16 @@ void ConverterPrivate::cancel() {
 bool ConverterPrivate::convert() {
 	conversionDone=false;
 	beginConvert();
-	while (!conversionDone)
+	while (!conversionDone) {
+#ifdef Q_OS_MAC
+		// Cocoa may wait for a new native event after conversion has finished.
+		qApp->processEvents(QEventLoop::AllEvents);
+		if (!conversionDone)
+			usleep(1000);
+#else
 		qApp->processEvents(QEventLoop::WaitForMoreEvents | QEventLoop::AllEvents);
+#endif
+	}
 	return !error;
 }
 

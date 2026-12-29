@@ -1,8 +1,8 @@
 # Source builds · 源码构建
 
-**0.12.6.2 is a development build.** The [source workflow](../../.github/workflows/source.yml) builds patched Qt, WebKit, libwkhtmltox and both tools on native AMD64 and ARM64 runners. It retains test archives for seven days. It never publishes releases or Docker images.
+The [source workflow](../../.github/workflows/source.yml) builds patched Qt, WebKit, libwkhtmltox and both tools on native AMD64 and ARM64 runners. It also builds and tests the Docker images from the Debian 13 package, and retains the artifacts for seven days. It never publishes releases or Docker images.
 
-**0.12.6.2 仍在开发中。** [源码流水线](../../.github/workflows/source.yml)在原生 AMD64 和 ARM64 环境内编译带补丁的 Qt、WebKit、libwkhtmltox 和两个命令行工具。测试产物保留七天，不会发布正式版本或推送镜像。
+[源码流水线](../../.github/workflows/source.yml)在原生 AMD64 和 ARM64 环境内编译带补丁的 Qt、WebKit、libwkhtmltox 和两个命令行工具。流水线还会用 Debian 13 安装包构建并测试 Docker 镜像。产物保留七天，不会发布正式版本或推送镜像。
 
 | Target · 目标 | Docker image · 镜像 | Package · 安装包 | Compiler · 编译器 |
 | --- | --- | --- | --- |
@@ -97,15 +97,27 @@ for mode in memcheck-short memcheck; do
 done
 ```
 
-## Test packages · 测试包
+## Release packages · 发布安装包
 
-After each successful installation test, download `<format>-<target>-<arch>` (e.g. `deb-noble-arm64` or `rpm-el10-amd64`) for the package and its SHA-256 checksum. The separate `source-<target>-<arch>` artifact contains a tarball of the compiled installation tree. Use a fresh container because the development package shares the name `wkhtmltox` with the compatibility build and can replace it.
+After each successful installation test, download `<format>-<target>-<arch>` (e.g. `deb-noble-arm64` or `rpm-el10-amd64`) for the package and its SHA-256 checksum. The separate `source-<target>-<arch>` artifact contains a tarball of the compiled installation tree. The package shares the name `wkhtmltox` with the compatibility build and replaces it.
 
-安装测试通过后，下载对应的 `<格式>-<目标>-<架构>` 产物（如 `deb-noble-arm64`、`rpm-el10-amd64`）即可获得安装包和 SHA-256 校验文件。`source-<目标>-<架构>` 另含编译后的安装目录压缩包。开发包与兼容版同名，安装可能替换现有的 `wkhtmltox`，请在全新容器中测试。
+安装测试通过后，下载对应的 `<格式>-<目标>-<架构>` 产物（如 `deb-noble-arm64`、`rpm-el10-amd64`）即可获得安装包和 SHA-256 校验文件。`source-<目标>-<架构>` 另含编译后的安装目录压缩包。安装包与兼容版同名，安装后会替换现有的 `wkhtmltox`。
 
 The final Docker command checks the checksum, installs the package without recommended extras, renders PDF and PNG, then installs test tools, runs the regression suite and C consumer, and purges the package.
 
 最后一条 Docker 命令先校验文件，仅安装必要依赖并生成 PDF 和 PNG，再安装测试工具、运行回归测试和 C 接口示例，最后卸载并检查文件清理情况。
+
+Once both workflows succeed for the current commit, collect their packages with the Linux and Windows run IDs. The script checks the commit, every package name and checksum, adds the matching application and Qt sources, and writes `SHA256SUMS`. It does not create a tag or a release.
+
+两条流水线在当前提交上都通过后，用 Linux 和 Windows 的运行编号收集安装包。脚本会核对提交、文件名和校验值，加入对应的程序和 Qt 源码，并生成 `SHA256SUMS`，不会创建标签或发布版本。
+
+```bash
+bash packaging/source/collect-release.sh <linux-run-id> <windows-run-id> release-0.12.6.2
+```
+
+Upload the files to a draft release first. Publishing it starts the [Docker workflow](../../.github/workflows/docker.yml), which downloads the Debian packages from the release.
+
+请先上传到草稿版本。正式发布后会触发 [Docker 流水线](../../.github/workflows/docker.yml)，它从发布页下载 Debian 安装包。
 
 ## Windows x64
 

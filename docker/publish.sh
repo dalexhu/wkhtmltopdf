@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 version=${1:?version without v}
-[[ $version =~ ^0\.12\.6-compat\.[0-9]+$ ]] || exit 2
+[[ $version =~ ^0\.12\.6\.[0-9]+$ ]] || exit 2
 repo=dalexhu/wkhtmltopdf
-release="$version-r3"
+release="$version-r1"
 identity="https://github.com/$GITHUB_WORKFLOW_REF"
 for variant in standard cjk; do
   suffix=

@@ -4,7 +4,7 @@ if [[ ! -f /.dockerenv ]] || rpm -q wkhtmltox &>/dev/null; then
   echo "Use a fresh AlmaLinux Docker container without wkhtmltox." >&2
   exit 1
 fi
-pkg="wkhtmltox-$(cat VERSION)-0.1.dev1.el$(rpm -E '%{rhel}').$(uname -m).rpm"
+pkg="wkhtmltox-$(cat VERSION)-1.el$(rpm -E '%{rhel}').$(uname -m).rpm"
 (cd /build && sha256sum -c "$pkg.sha256")
 dnf -y --setopt=install_weak_deps=False install "/build/$pkg"
 unset LD_LIBRARY_PATH

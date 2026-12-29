@@ -9,9 +9,9 @@ trap 'rm -rf "$tmp"' EXIT
 cat > "$tmp/wk.spec" <<SPEC
 Name: wkhtmltox
 Version: $version
-Release: 0.1.dev1.$target
+Release: 1.$target
 Epoch: 1
-Summary: HTML to PDF and image tools with patched Qt (development build)
+Summary: HTML to PDF and image tools with patched Qt
 License: LGPL-3.0-only
 URL: https://github.com/dalexhu/wkhtmltopdf
 Requires: fontconfig, dejavu-sans-fonts, ca-certificates
@@ -33,6 +33,6 @@ install -Dm644 "$PWD/LICENSE" %{buildroot}/usr/share/licenses/wkhtmltox/LICENSE
 SPEC
 rpmbuild --define "_topdir $tmp/rpm" -bb "$tmp/wk.spec"
 cd "$build"
-pkg="wkhtmltox-$version-0.1.dev1.$target.$arch.rpm"
+pkg="wkhtmltox-$version-1.$target.$arch.rpm"
 cp "$tmp/rpm/RPMS/$arch/$pkg" .
 sha256sum "$pkg" > "$pkg.sha256"

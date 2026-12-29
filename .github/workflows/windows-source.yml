@@ -67,7 +67,7 @@ jobs:
       - name: Check Windows binaries from the portable ZIP
         shell: pwsh
         run: |
-          $zip = "wkhtmltox-$((Get-Content VERSION -Raw).Trim())-dev-win64.zip"
+          $zip = "wkhtmltox-$((Get-Content VERSION -Raw).Trim())-1.windows-x64.zip"
           Compress-Archive wkhtmltox $zip
           Expand-Archive $zip unpacked
           python packaging/source/windows-test.py unpacked/wkhtmltox
@@ -85,6 +85,6 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: source-windows-x64
-          path: wkhtmltox-*-dev-win64.zip*
+          path: wkhtmltox-*.windows-x64.zip*
           if-no-files-found: error
           retention-days: 7

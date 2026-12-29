@@ -12,7 +12,7 @@ body:
     attributes:
       label: Package filename or image tag / 安装包名称或镜像标签
       description: Include the digest for latest tags. 使用浮动标签时请提供镜像摘要。
-      placeholder: dalexhu/wkhtmltopdf:0.12.6-compat.5-r2-cjk
+      placeholder: dalexhu/wkhtmltopdf:0.12.6.2-r1-cjk
     validations:
       required: true
   - type: input

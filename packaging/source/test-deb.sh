@@ -7,7 +7,7 @@ if [[ ! -f /.dockerenv ]] || dpkg-query -W wkhtmltox &>/dev/null; then
 fi
 . /etc/os-release
 arch=$(dpkg --print-architecture)
-deb="wkhtmltox_$(cat VERSION)~dev1-1.${VERSION_CODENAME}_${arch}.deb"
+deb="wkhtmltox_$(cat VERSION)-1.${VERSION_CODENAME}_${arch}.deb"
 (cd /build && sha256sum -c "$deb.sha256")
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq

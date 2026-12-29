@@ -1,3 +1,19 @@
+v0.12.6.2 (December 2026)
+-------------------------
+* packages install into /usr on Linux instead of /usr/local
+* no trailing blank page when the last table row or the body margin ends exactly at the page boundary
+* keep the last rows of nested tables, and honour page breaks set on table rows
+* accept Unicode paths and option values on the Windows command line
+* resolve encoded and Unicode link destinations
+* extract the right CJK characters from a PDF when a font shares glyphs with Kangxi radicals
+* **#3707**: allow load.mediaLoadErrorHandling to be set through the C API
+* respect the error handling policies for denied and failed requests
+* release converters between conversions and at shutdown in the C API
+* fix wrong output after wkhtmltopdf_deinit and a new wkhtmltopdf_init in the same process
+* add debug and info callbacks to the C API, and the debug log level
+* remove temporary HTML files when wkhtmltoimage uses stdin and stdout
+* fix a crash in JavaScript property enumeration and reads of uninitialized memory on headless Linux
+
 v0.12.6 (2020-06-11)
 --------------------
 * **#2124**: **[qt]** avoid "QFont::setPixelSize: Pixel size <= 0" (qt#42)

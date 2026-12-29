@@ -27,7 +27,7 @@ jobs:
         run: |
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           [[ -z "$RELEASE" || "$RELEASE" == "$latest" ]]
-          [[ "$latest" =~ ^v0\.12\.6-compat\.[0-9]+$ ]]
+          [[ "$latest" =~ ^v0\.12\.6\.[0-9]+$ ]]
           echo "version=${latest#v}" >> "$GITHUB_OUTPUT"
   build:
     needs: version
@@ -62,7 +62,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    if: github.event_name == 'release' || (inputs.publish && github.ref == 'refs/heads/packaging-0.12.6')
+    if: github.event_name == 'release' || (inputs.publish && github.ref == 'refs/heads/source-0.12.6.2')
     needs: [version, build]
     runs-on: ubuntu-24.04
     env:

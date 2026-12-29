@@ -74,8 +74,10 @@ struct PostItemCreator {
 
 /*!
   Putting values into a map
+  \tparam decode Decode the text. Values that are sent as bytes, such as
+  headers and cookies, keep their original encoding.
 */
-template <typename T=StringPairCreator>
+template <typename T=StringPairCreator, bool decode=false>
 struct MapSetter: public DstArgHandler< QList< typename T::T > > {
 	typedef DstArgHandler<QList< typename T::T > > p_t;
 	MapSetter(QList<typename T::T > & a, QString keyName, QString valueName) : p_t(a) {
@@ -83,7 +85,10 @@ struct MapSetter: public DstArgHandler< QList< typename T::T > > {
 		p_t::argn.push_back(valueName);
 	}
 	virtual bool operator() (const char ** args, CommandLineParserBase & cp, char * ps) {
-		p_t::realDst(cp, ps).append( T()(args[0], args[1]) );
+		if (decode)
+			p_t::realDst(cp, ps).append( T()(cp.argumentText(args[0]), cp.argumentText(args[1])) );
+		else
+			p_t::realDst(cp, ps).append( T()(args[0], args[1]) );
 		return true;
 	}
 };
@@ -94,7 +99,7 @@ struct StringListSetter: public DstArgHandler<QList<QString> > {
 		p_t::argn.push_back(valueName);
 	}
 	virtual bool operator() (const char ** args, CommandLineParserBase & cp, char * ps) {
-		p_t::realDst(cp, ps).append( args[0] );
+		p_t::realDst(cp, ps).append( cp.argumentText(args[0]) );
 		return true;
 	}
 };
@@ -197,7 +202,7 @@ typedef SomeSetter<StrTM> StrSetter;
 struct QStrTM: public SomeSetterTM<QString> {
 	static QString strToT(const char * val, bool & ok) {
 		ok=true;
-		return QString::fromLocal8Bit(val);
+		return CommandLineParserBase::argumentText(val);
 	}
 	static QString TToStr(const QString & t, bool & ok) {
 		ok=!t.isEmpty();

@@ -166,7 +166,7 @@ void PdfCommandLineParser::parseArguments(int argc, const char ** argv, bool fro
 				usage(stderr, false);
 				exit(1);
 			}
-			ps.page = pathArgument(argc, argv, arg++, fromStdin);
+			ps.page = argumentText(argv[arg++]);
 			// parse page options and then override the header/footer settings
 			for (;arg < argc;++arg) {
 				if (argv[arg][0] != '-' || argv[arg][1] == '\0' || defaultMode) break;
@@ -193,7 +193,7 @@ void PdfCommandLineParser::parseArguments(int argc, const char ** argv, bool fro
 					exit(1);
 				}
 			}
-			ps.page = pathArgument(argc, argv, arg++, fromStdin);
+			ps.page = argumentText(argv[arg++]);
 		}
 		for (;arg < argc;++arg) {
 			if (argv[arg][0] != '-' || argv[arg][1] == '\0' || defaultMode) break;
@@ -206,5 +206,5 @@ void PdfCommandLineParser::parseArguments(int argc, const char ** argv, bool fro
 		usage(stderr, false);
 		exit(1);
 	}
-	globalSettings.out = pathArgument(argc, argv, argc-1, fromStdin);
+	globalSettings.out = argumentText(argv[argc-1]);
 }

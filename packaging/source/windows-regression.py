@@ -1,4 +1,4 @@
-"""Run the nested table regressions on Windows with PyMuPDF instead of Poppler."""
+"""Run selected regressions on Windows with PyMuPDF instead of Poppler."""
 import os
 from pathlib import Path
 import subprocess
@@ -26,6 +26,10 @@ if __name__ == "__main__":
     suite = unittest.TestSuite(map(regression.Regression, (
         "test_nested_table_keeps_last_row",
         "test_nested_table_in_shared_row_keeps_last_row",
+        "test_unicode_option_paths",
+        "test_unicode_option_text",
+        "test_unicode_batch_options",
+        "test_unicode_image_options",
     )))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     sys.exit(not result.wasSuccessful())

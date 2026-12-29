@@ -41,6 +41,7 @@ int main(int argc, char** argv) {
 	wkhtmltopdf::settings::ImageGlobal settings;
 	//Create a command line parser to parse commandline arguments
 	ImageCommandLineParser parser(settings);
+	parser.setProcessArguments(argc, (const char**)argv);
 	//Parse the arguments
 	parser.parseArguments(argc, (const char**)argv);
 

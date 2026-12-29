@@ -72,6 +72,13 @@ jobs:
           Expand-Archive $zip unpacked
           python packaging/source/windows-test.py unpacked/wkhtmltox
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python packaging/source/windows-paths.py unpacked/wkhtmltox/bin
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m pip install pymupdf==1.26.5
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Invoke-WebRequest https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf -OutFile test.otf
+          python packaging/source/windows-cjk.py unpacked/wkhtmltox/bin/wkhtmltopdf.exe test.otf
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           "$((Get-FileHash $zip).Hash.ToLower())  $zip" | Set-Content "$zip.sha256" -Encoding ascii
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

@@ -166,7 +166,7 @@ void PdfCommandLineParser::parseArguments(int argc, const char ** argv, bool fro
 				usage(stderr, false);
 				exit(1);
 			}
-			ps.page = QString::fromLocal8Bit(argv[arg++]);
+			ps.page = pathArgument(argc, argv, arg++, fromStdin);
 			// parse page options and then override the header/footer settings
 			for (;arg < argc;++arg) {
 				if (argv[arg][0] != '-' || argv[arg][1] == '\0' || defaultMode) break;
@@ -193,9 +193,7 @@ void PdfCommandLineParser::parseArguments(int argc, const char ** argv, bool fro
 					exit(1);
 				}
 			}
-			QByteArray a(argv[arg]);
-			ps.page = QString::fromLocal8Bit(a);
-			++arg;
+			ps.page = pathArgument(argc, argv, arg++, fromStdin);
 		}
 		for (;arg < argc;++arg) {
 			if (argv[arg][0] != '-' || argv[arg][1] == '\0' || defaultMode) break;
@@ -208,5 +206,5 @@ void PdfCommandLineParser::parseArguments(int argc, const char ** argv, bool fro
 		usage(stderr, false);
 		exit(1);
 	}
-	globalSettings.out = QString::fromLocal8Bit(argv[argc-1]);
+	globalSettings.out = pathArgument(argc, argv, argc-1, fromStdin);
 }

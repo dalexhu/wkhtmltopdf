@@ -105,9 +105,9 @@ The final Docker command checks the checksum, installs the package without recom
 
 ## Windows x64
 
-The [Windows workflow](../../.github/workflows/windows-source.yml) cross-compiles OpenSSL, Qt, WebKit, both tools and the DLL with MinGW-w64 in Debian 12. A Windows Server 2025 job unpacks the portable ZIP, checks the PE architecture and C exports, exercises both media settings, and renders a two-document PDF, a table with a forced page break and trailing rowspan, and a PNG. Download `source-windows-x64` for the tested ZIP and SHA-256 file. The intermediate `windows-cross` artifact is unverified. This job does not publish a release.
+The [Windows workflow](../../.github/workflows/windows-source.yml) cross-compiles OpenSSL, Qt, WebKit, both tools and the DLL with MinGW-w64 in Debian 12. A Windows Server 2025 job unpacks the portable ZIP, checks the PE architecture and C exports, exercises both media settings, and renders a two-document PDF, a table with a forced page break and trailing rowspan, and a PNG. It also runs the nested table regressions. Download `source-windows-x64` for the tested ZIP and SHA-256 file. The intermediate `windows-cross` artifact is unverified. This job does not publish a release.
 
-[Windows 流水线](../../.github/workflows/windows-source.yml)在 Debian 12 上利用 MinGW-w64 交叉编译 OpenSSL、Qt、WebKit、两个命令行工具和 DLL。Windows Server 2025 运行器解压便携包，检查 x64 架构及 C 导出符号，验证两个媒体错误设置、多文档 PDF、跨行分页和 PNG。请下载验证后的 `source-windows-x64`（ZIP 和 SHA-256），`windows-cross` 是测试前的中间产物。此任务不发布正式版本。
+[Windows 流水线](../../.github/workflows/windows-source.yml)在 Debian 12 上利用 MinGW-w64 交叉编译 OpenSSL、Qt、WebKit、两个命令行工具和 DLL。Windows Server 2025 运行器解压便携包，检查 x64 架构及 C 导出符号，验证两个媒体错误设置、多文档 PDF、跨行分页和 PNG，并运行嵌套表格回归测试。请下载验证后的 `source-windows-x64`（ZIP 和 SHA-256），`windows-cross` 是测试前的中间产物。此任务不发布正式版本。
 
 From a fresh checkout without submodules on Linux, use the following commands. Always start with an empty build directory. The Windows build writes into the disposable Qt tree.
 

@@ -76,6 +76,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -m pip install pymupdf==1.26.5
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python packaging/source/windows-tables.py unpacked/wkhtmltox/bin
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Invoke-WebRequest https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf -OutFile test.otf
           python packaging/source/windows-cjk.py unpacked/wkhtmltox/bin/wkhtmltopdf.exe test.otf
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

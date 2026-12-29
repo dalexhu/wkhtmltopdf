@@ -41,9 +41,9 @@ jobs:
           docker exec lab bash -ec '
             if command -v apt-get; then
               apt-get update -qq
-              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gcc libc6-dev libxrender1 libxext6 libssl3 libjpeg62-turbo libpng16-16 fonts-dejavu-core
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gcc libc6-dev libxrender1 libxext6 libssl3t64 libjpeg-turbo8 libpng16-16t64 fontconfig fonts-dejavu-core
             else
-              dnf install -y gcc glibc-devel libXrender libXext openssl-libs libjpeg-turbo libpng dejavu-sans-fonts
+              dnf install -y gcc glibc-devel fontconfig freetype libXrender libXext openssl-libs libjpeg-turbo libpng dejavu-sans-fonts
             fi
             getconf GNU_LIBC_VERSION
             gcc -g -Wall -Werror -Iusr/local/include pdf_lifetime.c -Lusr/local/lib -lwkhtmltox -o test-pdf

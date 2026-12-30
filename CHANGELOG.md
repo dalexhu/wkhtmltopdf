@@ -1,3 +1,7 @@
+v0.12.6.3 (December 2026)
+-------------------------
+* keep a table row on one page when an image or SVG is taller than its fixed-height box
+
 v0.12.6.2 (December 2026)
 -------------------------
 * packages install into /usr on Linux instead of /usr/local

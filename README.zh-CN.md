@@ -10,20 +10,20 @@
 
 [wkhtmltopdf 上游仓库](https://github.com/wkhtmltopdf/wkhtmltopdf)已于 2023 年 1 月 2 日归档，现为只读状态。
 
-本项目由社区独立维护，从源码编译 wkhtmltopdf 0.12.6.2 和打过补丁的 Qt，提供 Linux（x86-64 和 ARM64）及 Windows（x64）版本。`wkhtmltopdf` 将 HTML 转为 PDF，`wkhtmltoimage` 将 HTML 转为图片。两者均可在无图形桌面的环境中运行。0.12.6.2 修复了分页、Unicode 路径和内存增长问题，仍使用旧版 WebKit 引擎。
+本项目由社区独立维护，从源码编译 wkhtmltopdf 0.12.6.3 和打过补丁的 Qt，提供 Linux（x86-64 和 ARM64）及 Windows（x64）版本。`wkhtmltopdf` 将 HTML 转为 PDF，`wkhtmltoimage` 将 HTML 转为图片。两者均可在无图形桌面的环境中运行。0.12.6.3 修复了分页、Unicode 路径和内存增长问题，仍使用旧版 WebKit 引擎。
 
 本仓库的 `source-0.12.6.2` 分支基于上游 [0.12.6.x](https://github.com/wkhtmltopdf/wkhtmltopdf/tree/0.12.6.x) 稳定分支。GitHub 默认将它与上游 `master`（`0.12.7-dev`）比较，因此页面上的落后提交数不代表缺少稳定版更新。
 
 ## 下载
 
-[0.12.6.2 发布页](https://github.com/dalexhu/wkhtmltopdf/releases/tag/v0.12.6.2)提供安装包、安装命令、校验值、源码和升级说明。
+[0.12.6.3 发布页](https://github.com/dalexhu/wkhtmltopdf/releases/tag/v0.12.6.3)提供安装包、安装命令、校验值、源码和升级说明。
 
 | 操作系统 | 安装包 | 工具版本 |
 | --- | --- | --- |
-| Debian 13 | trixie DEB | 0.12.6.2 |
-| Ubuntu 24.04 / 26.04 | noble / resolute DEB | 0.12.6.2 |
-| AlmaLinux 9 / 10 | el9 / el10 RPM | 0.12.6.2 |
-| Windows 11 | x64 便携版 ZIP | 0.12.6.2 |
+| Debian 13 | trixie DEB | 0.12.6.3 |
+| Ubuntu 24.04 / 26.04 | noble / resolute DEB | 0.12.6.3 |
+| AlmaLinux 9 / 10 | el9 / el10 RPM | 0.12.6.3 |
+| Windows 11 | x64 便携版 ZIP | 0.12.6.3 |
 
 在 Linux 上运行 `uname -m` 查看处理器架构。ARM64（aarch64）请选择文件名以 `arm64.deb` 或 `aarch64.rpm` 结尾的安装包，Intel/AMD（x86-64）请选择 `amd64.deb` 或 `x86_64.rpm`。Windows ARM64 设备通过 x64 模拟运行，目前没有原生 Windows ARM64 版本。
 
@@ -33,7 +33,7 @@ Linux 安装包现在安装到 `/usr`。旧的兼容版安装在 `/usr/local`，
 
 ## Docker
 
-[Docker Hub](https://hub.docker.com/r/dalexhu/wkhtmltopdf) 提供基于 Debian 13 slim 的 Linux AMD64 和 ARM64 镜像。标准版标签为 `0.12.6.2-r1`，含 Noto 中日韩字体的版本为 `0.12.6.2-r1-cjk`。两个版本也可分别使用跟随更新的 `latest` 和 `latest-cjk` 标签。
+[Docker Hub](https://hub.docker.com/r/dalexhu/wkhtmltopdf) 提供基于 Debian 13 slim 的 Linux AMD64 和 ARM64 镜像。标准版标签为 `0.12.6.3-r1`，含 Noto 中日韩字体的版本为 `0.12.6.3-r1-cjk`。两个版本也可分别使用跟随更新的 `latest` 和 `latest-cjk` 标签。
 
 两个版本都带 Noto Emoji 字体，✅、⚠、🔥 会显示为黑色轮廓。不支持彩色 Emoji；国旗这类由几个字符组成的 Emoji 不会拼合。
 
@@ -41,10 +41,10 @@ Linux 安装包现在安装到 `/usr`。旧的兼容版安装在 `/usr/local`，
 
 ```sh
 docker run --rm -i --network none --read-only --tmpfs /tmp \
-  dalexhu/wkhtmltopdf:0.12.6.2-r1-cjk -q - - < report.html > report.pdf
+  dalexhu/wkhtmltopdf:0.12.6.3-r1-cjk -q - - < report.html > report.pdf
 
 docker run --rm -i --network none --read-only --tmpfs /tmp \
-  --entrypoint wkhtmltoimage dalexhu/wkhtmltopdf:0.12.6.2-r1 \
+  --entrypoint wkhtmltoimage dalexhu/wkhtmltopdf:0.12.6.3-r1 \
   -q --format png - - < report.html > report.png
 ```
 
@@ -56,7 +56,7 @@ docker run --rm -i --network none --read-only --tmpfs /tmp \
 
 ```sh
 docker run --rm --network reports-net --read-only --tmpfs /tmp \
-  dalexhu/wkhtmltopdf:0.12.6.2-r1-cjk \
+  dalexhu/wkhtmltopdf:0.12.6.3-r1-cjk \
   http://reports:8000/report.html - > report.pdf
 ```
 
@@ -67,12 +67,12 @@ docker run --rm --network reports-net --read-only --tmpfs /tmp \
 ```sh
 docker run --rm --network none --read-only --tmpfs /tmp \
   -v "$PWD/report-assets:/data:ro" \
-  dalexhu/wkhtmltopdf:0.12.6.2-r1-cjk \
+  dalexhu/wkhtmltopdf:0.12.6.3-r1-cjk \
   --allow /data /data/report.html - > report.pdf
 
 docker run --rm --network none --read-only --tmpfs /tmp \
   -v "$PWD/report-assets:/data:ro" --entrypoint wkhtmltoimage \
-  dalexhu/wkhtmltopdf:0.12.6.2-r1 \
+  dalexhu/wkhtmltopdf:0.12.6.3-r1 \
   --allow /data --format png /data/report.html - > report.png
 ```
 
@@ -83,8 +83,8 @@ docker run --rm --network none --read-only --tmpfs /tmp \
 在仓库根目录使用 Cosign 3、Docker Buildx 和 jq 运行以下命令。脚本按摘要验签，检查两个架构的证明，并输出可用于部署的镜像引用。
 
 ```sh
-./docker/verify.sh 0.12.6.2-r1 refs/tags/v0.12.6.2
-./docker/verify.sh 0.12.6.2-r1-cjk refs/tags/v0.12.6.2
+./docker/verify.sh 0.12.6.3-r1 refs/tags/v0.12.6.3
+./docker/verify.sh 0.12.6.3-r1-cjk refs/tags/v0.12.6.3
 ```
 
 第二个参数是发布镜像时对应的 Git 引用。验证旧的 `0.12.6-compat.5-r3` 镜像时请使用 `refs/heads/packaging-0.12.6`。证明描述镜像打包过程。镜像内的 Debian 安装包由[源码流水线](.github/workflows/source.yml)编译。
@@ -103,6 +103,6 @@ docker run --rm -v "$PWD:/src" -w /src debian:13 bash packaging/linux.sh trixie
 
 ## 维护范围与路线图
 
-目前维护源码构建、安装包依赖、Docker 镜像、字体和兼容性测试。安装包、镜像与工具本身分别使用不同的版本号。例如，`0.12.6.2-r1` 中的 `r1` 仅表示镜像修订，工具本身报告 `0.12.6.2`。
+目前维护源码构建、安装包依赖、Docker 镜像、字体和兼容性测试。安装包、镜像与工具本身分别使用不同的版本号。例如，`0.12.6.3-r1` 中的 `r1` 仅表示镜像修订，工具本身报告 `0.12.6.3`。
 
 下一步计划扩充多语言字体回归测试，并评估独立安装包签名。这些工作尚未确定发布日期。

@@ -380,6 +380,34 @@ class Regression(unittest.TestCase):
                     self.assertCountEqual(found, re.findall(
                         rb"(?:ROW|COL|SIDE|LAST)(?:\d+END)?", html.encode()))
 
+    def test_overflowing_image_stays_in_row(self):
+        # A drawing taller than its box must not leave the rest of its row behind.
+        def row(n, before, height):
+            return (f"<tr><td>NAME{n}</td><td><table><tr><th>X{n}</th><td>"
+                    f"<div style='width:64px;height:{height}px'>{before}"
+                    "<svg xmlns='http://www.w3.org/2000/svg' width='200' height='60'>"
+                    f"<text x='5' y='12'>SIGN{n}</text></svg></div></td></tr></table></td></tr>")
+
+        # In the nested layouts the middle row changes page after the first layout.
+        plain = "<div style='height:{}px'>top</div>{}"
+        nested = ("<table><tr><td><div style='height:300px'>top</div></td></tr>"
+                  "<tr><td><div style='height:{}px'>middle</div></td></tr><tr><td>{}</td></tr></table>")
+        words = [b"NAME1", b"X1", b"SIGN1", b"NAME2", b"X2", b"SIGN2"]
+        for layout, before, height, start in (
+            (nested, "", 16, 372), (nested, "<p>note</p>", 60, 308), (plain, "<p>note</p>", 60, 316),
+        ):
+            for top in range(start, start + 33, 8):
+                with self.subTest(nested=layout is nested, height=height, top=top):
+                    table = f"<table>{row(1, before, height)}{row(2, before, height)}</table>"
+                    pages = self.square_pages(
+                        "<!DOCTYPE html><style>*{margin:0;padding:0}table{border-spacing:2px}</style>"
+                        + layout.format(top, table))
+                    self.assertCountEqual([w for page in pages for w in page if w in words], words)
+                    for page in pages:
+                        for n in (b"1", b"2"):
+                            found = {name + n in page for name in (b"NAME", b"X", b"SIGN")}
+                            self.assertEqual(len(found), 1, pages)
+
     def test_trailing_rowspan(self):
         # An implicit grid row can lack a RenderTableRow.
         self.assertEqual(self.table_pages({}, span=True), self.table_pages({}))

@@ -1,6 +1,82 @@
 --- a/src/3rdparty/webkit/Source/WebCore/rendering/RenderTableSection.cpp
 +++ b/src/3rdparty/webkit/Source/WebCore/rendering/RenderTableSection.cpp
-@@ -508,6 +508,7 @@
+@@ -34,6 +34,7 @@
+ #include "RenderTableCol.h"
+ #include "RenderTableRow.h"
+ #include "RenderView.h"
++#include "RootInlineBox.h"
+ #include <limits>
+ #include <wtf/HashSet.h>
+ #include <wtf/Vector.h>
+@@ -414,6 +415,67 @@
+     setNeedsLayout(false);
+ }
+
++// Returns the bottom of the lowest line that starts above the bottom of a box
++// with its own height and ends below it, or 0. An image in a shorter box is one
++// example. The row height leaves this out, but pagination moves the whole line.
++static int overflowingLineBottom(RenderBox* box, int limit = std::numeric_limits<int>::max())
++{
++    if (!box->isHorizontalWritingMode() || box->isFloatingOrPositioned() || box->isReplaced())
++        return 0;
++
++    int bottom = 0;
++    if (box->isTableSection()) {
++        RenderTableSection* section = toRenderTableSection(box);
++        for (int r = 0; r < section->numRows(); ++r) {
++            for (int c = 0; c < section->table()->numEffCols(); ++c) {
++                RenderTableCell* cell = section->primaryCellAt(r, c);
++                if (!cell || section->cellAt(r, c).inColSpan || cell->row() != r)
++                    continue;
++                // Include the spacing that the nested table reserves below the row.
++                int cellBottom = overflowingLineBottom(cell);
++                if (cellBottom > cell->height())
++                    bottom = max(bottom, cell->y() + cellBottom + section->table()->vBorderSpacing());
++            }
++        }
++        return bottom;
++    }
++
++    if (!box->isRenderBlock())
++        return 0;
++    if (!box->isTable() && !box->isTableCell()
++        && (!box->style()->logicalHeight().isAuto() || !box->style()->logicalMaxHeight().isUndefined()))
++        limit = min(limit, box->height());
++    bool limited = limit != std::numeric_limits<int>::max();
++
++    // Inside such a box, ignore the space that an earlier pagination inserted.
++    int strut = 0;
++    if (box->childrenInline()) {
++        if (!limited)
++            return 0;
++        for (RootInlineBox* line = toRenderBlock(box)->firstRootBox(); line; line = line->nextRootBox()) {
++            strut += line->paginationStrut();
++            IntRect rect = line->logicalVisualOverflowRect(line->lineTop(), line->lineBottom());
++            if (rect.y() - strut < limit && rect.maxY() - strut > limit)
++                bottom = max(bottom, rect.maxY() - strut);
++        }
++        return bottom;
++    }
++    int flowBottom = box->borderBefore() + box->paddingBefore();
++    for (RenderObject* child = box->firstChild(); child; child = child->nextSibling()) {
++        if (!child->isBox() || child->isFloatingOrPositioned())
++            continue;
++        // A block does not record its shift, so take any gap beyond the margins.
++        RenderBox* childBox = toRenderBox(child);
++        if (limited && child->style()->clear() == CNONE)
++            strut += max(0, childBox->y() - flowBottom - max(0, childBox->collapsedMarginBefore()));
++        flowBottom = childBox->y() + childBox->height() + max(0, childBox->collapsedMarginAfter());
++        int top = childBox->y() - strut;
++        if (int childBottom = overflowingLineBottom(childBox, limited ? limit - top : limit))
++            bottom = max(bottom, top + childBottom);
++    }
++    return bottom;
++}
++
+ int RenderTableSection::layoutRows(int toAdd, int headHeight, int footHeight)
+ {
+ #ifndef NDEBUG
+@@ -508,6 +570,7 @@
          LayoutState* layoutState = view()->layoutState();
          int pageLogicalHeight = layoutState->m_pageLogicalHeight;
          int pageOffset = 0;
@@ -8,7 +84,7 @@
 
          for (int r = 0; r < totalRows; ++r) {
              m_rowPos[r] += pageOffset;
-@@ -530,17 +531,39 @@
+@@ -530,17 +593,51 @@
                  }
              }
              int requiredHeight = max(logicalRowHeights[r], rowRequiredHeight);
@@ -16,6 +92,18 @@
 -                pageOffset += remainingLogicalHeight + headHeight;
 -                if (requiredHeight > availableHeight) {
 -                    m_rowPos[r] += remainingLogicalHeight + headHeight;
++            // Move the whole row when only the end of an overflowing line would not fit.
++            if (requiredHeight < availableHeight) {
++                int overhang = 0;
++                for (int c = 0; c < nEffCols; c++) {
++                    CellStruct& cs = cellAt(r, c);
++                    RenderTableCell* cell = cs.primaryCell();
++                    if (cell && !cs.inColSpan && cell->row() == r && cell->rowSpan() == 1)
++                        overhang = max(overhang, overflowingLineBottom(cell) - cell->height());
+                 }
++                if (requiredHeight + overhang > availableHeight && requiredHeight + overhang < pageLogicalHeight)
++                    requiredHeight += overhang;
+             }
 +            // A trailing rowspan may create grid rows without a renderer.
 +            // Never join an avoid group across an implicit row or a page.
 +            bool avoid = rowRenderer && rowRenderer->style()->pageBreakBefore() == PBAVOID;
@@ -32,7 +120,7 @@
 +                        pageOffset += remainingLogicalHeight + headHeight;
 +                    groupStart = r + 1;
 +                    continue;
-                 }
++                }
 +                int preceding = m_rowPos[r] - m_rowPos[groupStart];
 +                if (preceding > pageLogicalHeight - headHeight - footHeight - vspacing - requiredHeight)
 +                    groupStart = r;
@@ -40,7 +128,7 @@
 +                for (int i = groupStart; i <= r; ++i)
 +                    m_rowPos[i] += shift;
 +                pageOffset += shift;
-             }
++            }
          }
          m_rowPos[totalRows] += pageOffset;
      }
@@ -52,7 +140,7 @@
          // Set the row's x/y position and width/height.
          if (RenderTableRow* rowRenderer = m_grid[r].rowRenderer) {
              rowRenderer->setLocation(0, m_rowPos[r]);
-@@ -560,5 +583,6 @@
+@@ -560,7 +657,8 @@
              if (cell->rowSpan() == 1) {
                  rHeight = logicalRowHeights[rindx];
              } else {
@@ -60,7 +148,9 @@
 +                // The end row has not received the accumulated offset yet.
 +                rHeight = m_rowPos[rindx + cell->rowSpan()] + paginationGrowth - m_rowPos[rindx] - vspacing;
              }
-@@ -576,6 +600,11 @@
+             
+             // Force percent height children to lay themselves out again.
+@@ -576,6 +674,11 @@
              // not necessarily flex.  WinIE is crazy and inconsistent, and we can't hope to
              // match the behavior perfectly, but we'll continue to refine it as we discover new
              // bugs. :)
@@ -72,7 +162,9 @@
              bool cellChildrenFlex = false;
              bool flexAllChildren = cell->style()->logicalHeight().isFixed()
                  || (!table()->style()->logicalHeight().isAuto() && rHeight != cell->logicalHeight());
-@@ -658,4 +687,8 @@
+@@ -656,6 +759,10 @@
+             }
+             
              int intrinsicPaddingAfter = rHeight - logicalHeightWithoutIntrinsicPadding - intrinsicPaddingBefore;
 +            if (keepsGrowth) {
 +                intrinsicPaddingBefore = max(0, intrinsicPaddingBefore);
@@ -81,7 +173,7 @@
              cell->setIntrinsicPaddingBefore(intrinsicPaddingBefore);
              cell->setIntrinsicPaddingAfter(intrinsicPaddingAfter);
 
-@@ -675,9 +708,19 @@
+@@ -675,9 +782,19 @@
 
              cell->layoutIfNeeded();
 
@@ -104,7 +196,7 @@
 
              IntSize childOffset(cell->x() - oldCellRect.x(), cell->y() - oldCellRect.y());
              if (childOffset.width() || childOffset.height()) {
-@@ -688,6 +731,27 @@
+@@ -688,6 +805,27 @@
                  // repaint ourselves (and the child) anyway.
                  if (!table()->selfNeedsLayout() && cell->checkForRepaintDuringLayout())
                      cell->repaintDuringLayoutIfMoved(oldCellRect);
@@ -132,7 +224,7 @@
              }
          }
      }
-@@ -698,6 +762,7 @@
+@@ -698,6 +836,7 @@
 
      ASSERT(!needsLayout());
 

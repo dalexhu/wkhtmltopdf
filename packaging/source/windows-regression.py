@@ -16,7 +16,8 @@ def run(*args, **kwargs):
     if args[0] != "pdftotext":
         return native_run(*args, **kwargs)
     with pymupdf.open(args[-2]) as doc:
-        text = "\f".join(page.get_text() for page in doc)
+        # Like pdftotext, end every page with a form feed.
+        text = "".join(page.get_text() + "\f" for page in doc)
     return subprocess.CompletedProcess(args, 0, text.encode())
 
 
@@ -29,6 +30,7 @@ if __name__ == "__main__":
         "test_library_restart",
         "test_nested_table_keeps_last_row",
         "test_nested_table_in_shared_row_keeps_last_row",
+        "test_overflowing_image_stays_in_row",
         "test_unicode_option_paths",
         "test_unicode_option_text",
         "test_unicode_batch_options",

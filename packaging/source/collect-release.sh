@@ -48,5 +48,21 @@ curl --retry 3 -fsSL "https://codeload.github.com/dalexhu/qt/tar.gz/$(git rev-pa
 mkdir -p "$src/qt"
 tar xzf "$src/build/qt.tar.gz" --strip-components=1 -C "$src/qt"
 rm -r "$src/build"
-tar czf "$out/wkhtmltox-$version-sources.tar.gz" -C "$tmp" "wkhtmltox-$version"
+# Python's tarfile leaves out macOS metadata and the local user name.
+python3 - "$src" "$out/wkhtmltox-$version-sources.tar.gz" <<'PY'
+from pathlib import Path
+import sys
+import tarfile
+
+
+def anonymous(entry):
+    entry.uid = entry.gid = 0
+    entry.uname = entry.gname = ""
+    return entry
+
+
+source = Path(sys.argv[1])
+with tarfile.open(sys.argv[2], "w:gz") as archive:
+    archive.add(source, source.name, filter=anonymous)
+PY
 (cd "$out" && shasum -a 256 wkhtmltox* > SHA256SUMS && cat SHA256SUMS)

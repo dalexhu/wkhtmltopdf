@@ -40,7 +40,7 @@ For Docker changes, use Bash with Docker Buildx, curl, shasum, file and Poppler 
 
 ```bash
 set -e
-version=0.12.6.3
+version=0.12.6.4
 arch=amd64
 docker/build.sh "$version" "$arch"
 for variant in standard cjk; do

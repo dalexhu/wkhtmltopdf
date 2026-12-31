@@ -1,3 +1,7 @@
+v0.12.6.4 (December 2026)
+-------------------------
+* recalculate row heights after nested tables move to another page, which removes stale blank space and misaligned cells
+
 v0.12.6.3 (December 2026)
 -------------------------
 * keep a table row on one page when an image or SVG is taller than its fixed-height box

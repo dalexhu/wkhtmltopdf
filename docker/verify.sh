@@ -2,7 +2,7 @@
 # Resolve once and verify the index, then inspect its platform attestations.
 set -euo pipefail
 tag=${1:?image tag}
-ref=${2:?expected GitHub ref, e.g. refs/tags/v0.12.6.3}
+ref=${2:?expected GitHub ref, e.g. refs/tags/v0.12.6.4}
 repo=dalexhu/wkhtmltopdf
 digest=$(docker buildx imagetools inspect "$repo:$tag" --format '{{.Manifest.Digest}}')
 [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]]

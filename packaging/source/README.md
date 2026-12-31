@@ -112,7 +112,7 @@ Once both workflows succeed for the current commit, collect their packages with 
 两条流水线在当前提交上都通过后，用 Linux 和 Windows 的运行编号收集安装包。脚本会核对提交、文件名和校验值，加入对应的程序和 Qt 源码，并生成 `SHA256SUMS`，不会创建标签或发布版本。
 
 ```bash
-bash packaging/source/collect-release.sh <linux-run-id> <windows-run-id> release-0.12.6.3
+bash packaging/source/collect-release.sh <linux-run-id> <windows-run-id> release-0.12.6.4
 ```
 
 Upload the files to a draft release first. Publishing it starts the [Docker workflow](../../.github/workflows/docker.yml), which downloads the Debian packages from the release.

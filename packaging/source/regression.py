@@ -408,6 +408,31 @@ class Regression(unittest.TestCase):
                             found = {name + n in page for name in (b"NAME", b"X", b"SIGN")}
                             self.assertEqual(len(found), 1, pages)
 
+    def test_moved_row_drops_unused_space(self):
+        # A nested table can cross a page only until its row reaches the final position.
+        # A row that keeps the space added there is too tall, and its cells do not line up.
+        rows = "".join(
+            f"<tr><td>NAME{n}</td><td><table><tr><th>X{n}</th><td>"
+            "<div style='width:64px;height:120px'>box</div></td></tr></table></td></tr>"
+            for n in (1, 2, 3))
+        for top in range(480, 821, 40):
+            with self.subTest(top=top):
+                run("wkhtmltopdf", "-q", "-s", "Letter", "-", self.pdf, data=(
+                    "<!DOCTYPE html><style>*{margin:0;padding:0}</style>"
+                    "<table><tr><td><div style='height:372px'>top</div></td></tr>"
+                    f"<tr><td><div style='height:{top}px'>middle</div></td></tr>"
+                    f"<tr><td><table>{rows}</table></td></tr></table>").encode())
+                pages = run("pdftotext", "-bbox", self.pdf, "-").stdout.split(b"<page ")[1:]
+                words = {word.decode(): (number, float(y)) for number, page in enumerate(pages)
+                         for y, word in re.findall(rb'yMin="([\d.]+)"[^>]*>(\w+)</word>', page)}
+                names = [words[f"NAME{n}"] for n in (1, 2, 3)]
+                for n, (page, y) in enumerate(names, 1):
+                    self.assertEqual(words[f"X{n}"][0], page)
+                    self.assertAlmostEqual(words[f"X{n}"][1], y, delta=2)
+                heights = [b[1] - a[1] for a, b in zip(names, names[1:]) if a[0] == b[0]]
+                for height in heights:
+                    self.assertAlmostEqual(height, heights[0], delta=2)
+
     def test_trailing_rowspan(self):
         # An implicit grid row can lack a RenderTableRow.
         self.assertEqual(self.table_pages({}, span=True), self.table_pages({}))

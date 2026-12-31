@@ -8,10 +8,12 @@
  #include <limits>
  #include <wtf/HashSet.h>
  #include <wtf/Vector.h>
-@@ -414,6 +415,67 @@
+@@ -412,10 +413,86 @@
+     }
+     statePusher.pop();
      setNeedsLayout(false);
- }
-
++}
++
 +// Returns the bottom of the lowest line that starts above the bottom of a box
 +// with its own height and ends below it, or 0. An image in a shorter box is one
 +// example. The row height leaves this out, but pagination moves the whole line.
@@ -71,12 +73,29 @@
 +            bottom = max(bottom, top + childBottom);
 +    }
 +    return bottom;
-+}
-+
+ }
+
  int RenderTableSection::layoutRows(int toAdd, int headHeight, int footHeight)
  {
++    bool rowShrank = false;
++    int height = layoutRows(toAdd, headHeight, footHeight, rowShrank);
++    // The row heights were measured before the rows moved. A nested table can lose
++    // the space that it inserted at a page break there, so measure the rows again.
++    // A row can also change at its next position, so limit the number of attempts.
++    for (int i = 0; rowShrank && i < 2 && !toAdd && table()->style()->logicalHeight().isAuto(); ++i) {
++        rowShrank = false;
++        calcRowLogicalHeight();
++        height = layoutRows(0, headHeight, footHeight, rowShrank);
++    }
++    return height;
++}
++
++int RenderTableSection::layoutRows(int toAdd, int headHeight, int footHeight, bool& rowShrank)
++{
  #ifndef NDEBUG
-@@ -508,6 +570,7 @@
+     setNeedsLayoutIsForbidden(true);
+ #endif
+@@ -508,6 +585,7 @@
          LayoutState* layoutState = view()->layoutState();
          int pageLogicalHeight = layoutState->m_pageLogicalHeight;
          int pageOffset = 0;
@@ -84,7 +103,7 @@
 
          for (int r = 0; r < totalRows; ++r) {
              m_rowPos[r] += pageOffset;
-@@ -530,17 +593,51 @@
+@@ -530,17 +608,54 @@
                  }
              }
              int requiredHeight = max(logicalRowHeights[r], rowRequiredHeight);
@@ -98,8 +117,11 @@
 +                for (int c = 0; c < nEffCols; c++) {
 +                    CellStruct& cs = cellAt(r, c);
 +                    RenderTableCell* cell = cs.primaryCell();
-+                    if (cell && !cs.inColSpan && cell->row() == r && cell->rowSpan() == 1)
-+                        overhang = max(overhang, overflowingLineBottom(cell) - cell->height());
++                    if (cell && !cs.inColSpan && cell->row() == r && cell->rowSpan() == 1) {
++                        // The cell can still have the padding of an earlier, taller row.
++                        int unused = max(0, min(cell->height() - logicalRowHeights[r], cell->intrinsicPaddingAfter()));
++                        overhang = max(overhang, overflowingLineBottom(cell) - cell->height() + unused);
++                    }
                  }
 +                if (requiredHeight + overhang > availableHeight && requiredHeight + overhang < pageLogicalHeight)
 +                    requiredHeight += overhang;
@@ -140,7 +162,7 @@
          // Set the row's x/y position and width/height.
          if (RenderTableRow* rowRenderer = m_grid[r].rowRenderer) {
              rowRenderer->setLocation(0, m_rowPos[r]);
-@@ -560,7 +657,8 @@
+@@ -560,7 +675,8 @@
              if (cell->rowSpan() == 1) {
                  rHeight = logicalRowHeights[rindx];
              } else {
@@ -150,7 +172,7 @@
              }
              
              // Force percent height children to lay themselves out again.
-@@ -576,6 +674,11 @@
+@@ -576,6 +692,11 @@
              // not necessarily flex.  WinIE is crazy and inconsistent, and we can't hope to
              // match the behavior perfectly, but we'll continue to refine it as we discover new
              // bugs. :)
@@ -162,7 +184,7 @@
              bool cellChildrenFlex = false;
              bool flexAllChildren = cell->style()->logicalHeight().isFixed()
                  || (!table()->style()->logicalHeight().isAuto() && rHeight != cell->logicalHeight());
-@@ -656,6 +759,10 @@
+@@ -656,6 +777,10 @@
              }
              
              int intrinsicPaddingAfter = rHeight - logicalHeightWithoutIntrinsicPadding - intrinsicPaddingBefore;
@@ -173,7 +195,7 @@
              cell->setIntrinsicPaddingBefore(intrinsicPaddingBefore);
              cell->setIntrinsicPaddingAfter(intrinsicPaddingAfter);
 
-@@ -675,9 +782,19 @@
+@@ -675,9 +800,26 @@
 
              cell->layoutIfNeeded();
 
@@ -183,20 +205,27 @@
 +            // Keep the extra height after repagination, or the next row can cover
 +            // the final printed page.
 +            if (paginated && cell->height() != rHeight) {
-+                keepsGrowth |= cell->height() - intrinsicPaddingBefore - intrinsicPaddingAfter > contentHeight;
++                int newContentHeight = cell->height() - intrinsicPaddingBefore - intrinsicPaddingAfter;
++                keepsGrowth |= newContentHeight > contentHeight;
 +                if (keepsGrowth && cell->height() > rHeight) {
 +                    int slack = min(intrinsicPaddingAfter, cell->height() - rHeight);
 +                    cell->setIntrinsicPaddingAfter(intrinsicPaddingAfter - slack);
 +                    cell->setHeight(cell->height() - slack);
 +                    if (rindx + cell->rowSpan() - 1 == r)
 +                        rowGrowth = max(rowGrowth, cell->height() - rHeight);
-+                } else
++                } else {
++                    if (newContentHeight < contentHeight && cell->height() < rHeight) {
++                        // Count the unused space as padding, or it would stay in the row height.
++                        cell->setIntrinsicPaddingAfter(intrinsicPaddingAfter + rHeight - cell->height());
++                        rowShrank = true;
++                    }
 +                    cell->setHeight(rHeight);
++                }
 +            }
 
              IntSize childOffset(cell->x() - oldCellRect.x(), cell->y() - oldCellRect.y());
              if (childOffset.width() || childOffset.height()) {
-@@ -688,6 +805,27 @@
+@@ -688,6 +830,27 @@
                  // repaint ourselves (and the child) anyway.
                  if (!table()->selfNeedsLayout() && cell->checkForRepaintDuringLayout())
                      cell->repaintDuringLayoutIfMoved(oldCellRect);
@@ -224,7 +253,7 @@
              }
          }
      }
-@@ -698,6 +836,7 @@
+@@ -698,6 +861,7 @@
 
      ASSERT(!needsLayout());
 
@@ -232,6 +261,16 @@
      setLogicalHeight(m_rowPos[totalRows]);
 
      // Now that our height has been determined, add in overflow from cells.
+--- a/src/3rdparty/webkit/Source/WebCore/rendering/RenderTableSection.h
++++ b/src/3rdparty/webkit/Source/WebCore/rendering/RenderTableSection.h
+@@ -122,6 +122,7 @@
+     virtual void styleDidChange(StyleDifference, const RenderStyle* oldStyle);
+
+ private:
++    int layoutRows(int logicalHeight, int headHeight, int footHeight, bool& rowShrank);
+     virtual RenderObjectChildList* virtualChildren() { return children(); }
+     virtual const RenderObjectChildList* virtualChildren() const { return children(); }
+
 --- a/src/gui/painting/qprintengine_pdf.cpp
 +++ b/src/gui/painting/qprintengine_pdf.cpp
 @@ -58,6 +58,7 @@

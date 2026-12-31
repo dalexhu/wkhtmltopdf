@@ -53,7 +53,7 @@ The [rendering patch](qt.rendering.patch) applies to the verified Qt source befo
 
 ## Pagination and repeated conversions · 分页与重复转换
 
-The nested table regressions check every caption and the footer after a cell grows during pagination, including cells that share their row with other columns or span rows. Another case places a drawing taller than its fixed-height box near the page end and checks that the whole row moves with it. On Linux, use the following command for a two-hour test with eight concurrent CLI processes. Install Poppler utilities, GNU coreutils and a CJK font first.
+The nested table regressions check every caption and the footer after a cell grows during pagination, including cells that share their row with other columns or span rows. Another case places a drawing taller than its fixed-height box near the page end and checks that the whole row moves with it. A third case moves rows with nested tables across a page boundary and checks that they drop the space added at the old position, so their cells stay aligned. On Linux, use the following command for a two-hour test with eight concurrent CLI processes. Install Poppler utilities, GNU coreutils and a CJK font first.
 
 嵌套表格回归用例检查跨页单元格增高后每行标题和表尾是否完整。在 Linux 上安装 Poppler 工具、GNU coreutils 和中文字体后，用以下命令启动 8 路并发、持续两小时的测试。
 
